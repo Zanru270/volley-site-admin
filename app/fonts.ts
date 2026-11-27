@@ -6,8 +6,9 @@ import localFont from "next/font/local";
    globals.css, which would otherwise reference itself and do nothing. */
 
 export const saans = localFont({
+  /* Official Saans Regular from Displaay. No Light file, so `font-light`
+     uses Regular, the nearest weight. Bold is not from the official package. */
   src: [
-    { path: "./fonts/Saans-Light.woff", weight: "300", style: "normal" },
     { path: "./fonts/Saans-Regular.woff2", weight: "400", style: "normal" },
     { path: "./fonts/Saans-Bold.woff", weight: "700", style: "normal" },
   ],
