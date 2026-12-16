@@ -215,7 +215,7 @@ export function declinedParent(parentName: string, studentName: string) {
    Not in the Volley app's admin (yet): an interview invitation, and an
    acceptance for while there's no app to make an account in, which hands
    them to Elaine instead of sending a set-password link. And a note to the
-   team (WAITLIST_NOTIFY_EMAIL) whenever someone's invited or accepted, so
+   team (Settings > Waitlist notices) whenever someone's invited or accepted, so
    the follow-up never hangs on someone remembering. */
 
 export type Offer = { building: string; roomType: string };

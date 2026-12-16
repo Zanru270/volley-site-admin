@@ -178,13 +178,21 @@ begin
          for delete to authenticated using (public.is_admin())', t);
   end loop;
 
-  foreach t in array array['settings', 'faqs', 'locations'] loop
+  -- settings has its own read rule, below.
+  foreach t in array array['faqs', 'locations'] loop
     execute format('drop policy if exists "Anyone reads" on public.%I', t);
     execute format(
       'create policy "Anyone reads" on public.%I
          for select to anon, authenticated using (true)', t);
   end loop;
 end $$;
+
+-- Every setting is public but the team's email addresses (email_team,
+-- the Settings page's waitlist notices): admins only. See email-settings.sql.
+drop policy if exists "Anyone reads" on public.settings;
+create policy "Anyone reads" on public.settings
+  for select to anon, authenticated
+  using (key <> 'email_team' or public.is_admin());
 
 -- Drafts stay hidden from the public site.
 drop policy if exists "Anyone reads published" on public.articles;

@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   Mail,
   PanelBottom,
+  Settings,
   UserSearch,
   Users,
 } from "lucide-react";
@@ -96,7 +97,15 @@ export const NAV_GROUPS: { title: string; pages: NavPage[] }[] = [
   },
   {
     title: "Admin",
-    pages: [{ name: "Team", href: "/team", icon: Users, keywords: "admins people access" }],
+    pages: [
+      { name: "Team", href: "/team", icon: Users, keywords: "admins people access" },
+      {
+        name: "Settings",
+        href: "/settings",
+        icon: Settings,
+        keywords: "email mailgun from reply-to reply notify notifications waitlist team",
+      },
+    ],
   },
 ];
 

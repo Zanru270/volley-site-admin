@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { failed, type Result } from "@/lib/result";
 import { mailConfigured, sendMail } from "@/lib/app/mailgun";
+import { emailSettings } from "@/lib/email-settings";
 import { hasButton, renderNewsletter, unsubscribeUrl, UNSUB_ID, type NewsletterEmail } from "@/lib/newsletter";
 
 /* The Newsletter page's saves and sends. Sign-ups aren't shown on the
@@ -107,8 +108,9 @@ async function sendBatch(to: { id: string; email: string }[], subject: string, h
   const apiKey = process.env.MAILGUN_API_KEY!;
   const domain = process.env.MAILGUN_DOMAIN!;
   const baseUrl = process.env.MAILGUN_BASE_URL || "https://api.mailgun.net/v3";
+  const sender = await emailSettings();
   const params = new URLSearchParams({
-    from: process.env.MAILGUN_FROM_EMAIL || `Volley <noreply@${domain}>`,
+    from: sender.from,
     to: to.map((r) => r.email).join(","),
     subject,
     html,
@@ -117,8 +119,7 @@ async function sendBatch(to: { id: string; email: string }[], subject: string, h
     "recipient-variables": JSON.stringify(Object.fromEntries(to.map((r) => [r.email, { unsub_id: r.id }]))),
     "o:tag": "newsletter",
   });
-  const replyTo = process.env.MAILGUN_REPLY_TO;
-  if (replyTo) params.append("h:Reply-To", replyTo);
+  if (sender.replyTo) params.append("h:Reply-To", sender.replyTo);
   const res = await fetch(`${baseUrl}/${domain}/messages`, {
     method: "POST",
     headers: {

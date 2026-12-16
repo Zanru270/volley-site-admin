@@ -16,6 +16,7 @@ import {
   type Unit,
 } from "@/lib/app/units";
 import { mailConfigured, sendMail } from "@/lib/app/mailgun";
+import { emailSettings } from "@/lib/email-settings";
 import {
   acceptedParent,
   acceptedStudent,
@@ -56,11 +57,13 @@ export async function accountsOn() {
   return process.env.VOLLEY_APP_ACCOUNTS === "on";
 }
 
-/* Tells the team, if there's an address for it. Best effort: the student
-   has already been told, so a failure here is only a warning. */
+/* Tells the team (Settings > Waitlist notices), if there's anyone to
+   tell. Best effort: the student has already been told, so a failure here
+   is only a warning. */
 async function tellTeam(...args: Parameters<typeof teamNotice>) {
-  const to = process.env.WAITLIST_NOTIFY_EMAIL;
-  if (!to) return "";
+  const { notify } = await emailSettings();
+  if (!notify.length) return "";
+  const to = notify.join(", ");
   return sendMail({ to, ...teamNotice(...args) }).then(
     () => "",
     (err: Error) => ` The note to the team (${to}) didn't send: ${err.message}`,

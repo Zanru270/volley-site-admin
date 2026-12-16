@@ -1,4 +1,5 @@
 import "server-only";
+import { emailSettings } from "@/lib/email-settings";
 
 /* Copied from the Volley app's admin (src/lib/mailgun.ts): keep the two in step.
 
@@ -32,15 +33,16 @@ export async function sendMail({
   if (!apiKey || !domain)
     throw new Error("Mailgun isn't set up: set MAILGUN_API_KEY and MAILGUN_DOMAIN in .env.local.");
 
+  // Who it's from and where replies go: the Settings page's, else the env's.
+  const sender = await emailSettings();
   const params = new URLSearchParams({
-    from: process.env.MAILGUN_FROM_EMAIL || `Volley <noreply@${domain}>`,
+    from: sender.from,
     to,
     subject,
     html,
     text,
   });
-  const replyTo = process.env.MAILGUN_REPLY_TO;
-  if (replyTo) params.append("h:Reply-To", replyTo);
+  if (sender.replyTo) params.append("h:Reply-To", sender.replyTo);
 
   const auth = `Basic ${Buffer.from(`api:${apiKey}`).toString("base64")}`;
   let body: string | FormData = params.toString();

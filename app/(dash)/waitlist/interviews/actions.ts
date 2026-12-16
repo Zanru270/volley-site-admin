@@ -6,6 +6,7 @@ import { getSetting, putSetting } from "@/lib/settings";
 import { appSupabase } from "@/lib/appSupabase";
 import { failed, type Result } from "@/lib/result";
 import { mailConfigured, sendMail } from "@/lib/app/mailgun";
+import { emailSettings } from "@/lib/email-settings";
 import { googleLink, ics, outlookLink, whenText, type CalendarEvent } from "@/lib/app/calendar";
 import { interviewTimeParent, interviewTimeStudent, interviewTimeTeam, type InterviewMail } from "@/lib/app/emails";
 import {
@@ -123,7 +124,9 @@ const savedPlan = (e: WaitlistEntry): InterviewPlan | null =>
    student's must go; the rest only warn. */
 async function sendInterviewMails(entry: WaitlistEntry, plan: InterviewPlan, kind: InterviewMail["kind"], settings: InterviewSettings, note: string) {
   const { event, mail } = describe(entry, plan, kind);
-  const organiser = process.env.MAILGUN_REPLY_TO || process.env.WAITLIST_NOTIFY_EMAIL || "noreply@volley.co.za";
+  // The invite's organiser: where replies go, else the first of the team.
+  const sender = await emailSettings();
+  const organiser = sender.replyTo || sender.notify[0] || "noreply@volley.co.za";
   const attachment = { filename: "interview.ics", content: ics(event, organiser), contentType: "text/calendar; charset=utf-8" };
   await sendMail({ to: entry.email, ...interviewTimeStudent(entry.name, mail, note), attachment });
 
