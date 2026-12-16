@@ -70,6 +70,10 @@ export type ViewingExtraTime = { from: string; hosts: string };
 export type Viewings = {
   windows: ViewingWindow[];
   extras: ViewingExtra[];
+  /* The buildings people can book a tour of, by slug ("Open for tours").
+     Missing until first saved, which means every building. The website
+     leaves the rest out of Book a Tour and the timetable. */
+  bookable?: string[];
   rules: {
     minutes: number;
     step: number;
@@ -167,6 +171,9 @@ export type Included = { intro: string } & Record<IncludedList, IncludedItem[]>;
 
 export type Location = {
   slug: string;
+  /* Which Volley app building this is (its id in the app's project), picked
+     on the card. Missing until supabase/building-app-link.sql is run. */
+  app_building_id?: string | null;
   // Shown as "Volley <name>". Null keeps the website's own; missing until
   // the database has the column (supabase/building-name.sql).
   name?: string | null;
@@ -303,5 +310,5 @@ export function viewingWindows(saved: SavedViewings): Viewings {
     ...x,
     times: x.times.map((t) => (typeof t === "string" ? { from: t, hosts: "Volley Committee" } : t)),
   }));
-  return { windows, extras, rules: saved.rules };
+  return { windows, extras, rules: saved.rules, ...(saved.bookable ? { bookable: saved.bookable } : {}) };
 }

@@ -73,6 +73,8 @@ export async function saveViewings(input: Viewings): Promise<Result> {
   };
   const { data: buildings, error } = await supabase.from("locations").select("slug");
   if (error) return failed(error);
+  // Open for tours: only buildings that exist, once each.
+  if (input.bookable) viewings.bookable = [...new Set(input.bookable)].filter((s) => buildings.some((b) => b.slug === s));
   const problem = check(viewings, buildings.map((b) => b.slug));
   if (problem) return { ok: false, message: problem };
   try {

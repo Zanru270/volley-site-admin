@@ -92,7 +92,7 @@ export default function ScheduleEditor({
   houses,
 }: {
   initial: Viewings;
-  houses: { slug: string; name: string }[];
+  houses: { slug: string; name: string; draft?: boolean }[];
 }) {
   const { value: v, setValue: setV, saved, dirty, pending, save, reset } = useSettingsForm(initial, saveViewings);
   useLeaveGuard(dirty);
@@ -102,6 +102,9 @@ export default function ScheduleEditor({
 
   const nameOf = (slug: string) => houses.find((h) => h.slug === slug)?.name ?? slug;
   const toneOf = (slug: string) => TONES[Math.max(0, houses.findIndex((h) => h.slug === slug)) % TONES.length];
+  // Open for tours: not saved yet means every building.
+  const bookable = v.bookable ?? houses.map((h) => h.slug);
+  const toggleBookable = (slug: string) => setV({ ...v, bookable: toggle(bookable, slug) });
   const setRule = (key: keyof Viewings["rules"], value: number) => setV({ ...v, rules: { ...v.rules, [key]: value } });
   const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
@@ -365,6 +368,35 @@ export default function ScheduleEditor({
               </div>
             </div>
           )}
+        </div>
+      </Card>
+
+      <Card
+        title="Open for tours"
+        description="The buildings people can book a tour of. One switched off is left out of Book a Tour and the Contact page's timetable, its viewings kept here for when it opens again."
+      >
+        <div className="flex flex-wrap gap-2">
+          {houses.map((h) => {
+            const on = bookable.includes(h.slug);
+            const hasViewings = v.windows.some((w) => w.houses.includes(h.slug)) || v.extras.some((x) => x.house === h.slug);
+            return (
+              <button
+                key={h.slug}
+                type="button"
+                role="switch"
+                aria-checked={on}
+                onClick={() => toggleBookable(h.slug)}
+                title={h.draft ? "A draft: hidden on the website, so it can't be booked yet" : hasViewings ? undefined : "No viewings yet: add one above for it to be bookable"}
+                className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-medium transition-colors ${
+                  on ? "border-ink bg-ink text-bone" : "border-ink/15 bg-white text-ink/55 hover:border-ink/40 hover:text-ink"
+                }`}
+              >
+                <span className={`size-2 rounded-full ${on ? "bg-lemon" : "bg-ink/20"}`} />
+                {h.name}
+                {(h.draft || (on && !hasViewings)) && <span className="text-xs font-normal opacity-60">{h.draft ? "draft" : "no viewings"}</span>}
+              </button>
+            );
+          })}
         </div>
       </Card>
 

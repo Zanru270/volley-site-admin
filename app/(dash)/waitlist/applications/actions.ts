@@ -127,6 +127,22 @@ export type PlacementOptions =
       roomType: string | null; // the unit type they asked for
     };
 
+/* The app building the website building they asked for is linked to
+   (its card's "Volley app building"), found by the name or slug they
+   picked, as the website had it. Null when it isn't linked, or the link
+   can't be read: the names are matched instead. */
+async function linkedAppBuilding(house: string, buildings: AppBuilding[]) {
+  try {
+    const { supabase } = await requireAdmin();
+    const { data } = await supabase.from("locations").select("slug, name, app_building_id");
+    const site = matchBuilding(house, (data ?? []).map((l) => ({ ...l, name: l.name ?? l.slug })));
+    const id = site?.app_building_id as string | null | undefined;
+    return id && buildings.some((b) => b.id === id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 // For the unit picker: every unit, and which building and type they asked for.
 export async function getPlacementOptions(id: string): Promise<PlacementOptions> {
   const problem = setupProblem({ accounts: true });
@@ -139,7 +155,7 @@ export async function getPlacementOptions(id: string): Promise<PlacementOptions>
       ok: true,
       buildings,
       units,
-      buildingId: matchBuilding(entry.house, buildings)?.id ?? null,
+      buildingId: (await linkedAppBuilding(entry.house, buildings)) ?? matchBuilding(entry.house, buildings)?.id ?? null,
       roomType: roomTypeFromLabel(entry.unit),
     };
   } catch (err) {

@@ -10,6 +10,7 @@ import {
   Inbox,
   LayoutDashboard,
   Mail,
+  MessageSquareText,
   PanelBottom,
   Settings,
   UserSearch,
@@ -43,6 +44,12 @@ export const NAV_GROUPS: { title: string; pages: NavPage[] }[] = [
       { name: "Articles", href: "/articles", icon: FileText, keywords: "volley reader goings on events blog news" },
       { name: "Footer", href: "/footer", icon: PanelBottom, keywords: "social links instagram facebook tiktok linkedin" },
       { name: "Newsletter", href: "/newsletter", icon: Mail, keywords: "sign-ups subscribers emails mailing list" },
+      {
+        name: "Messages",
+        href: "/messages",
+        icon: MessageSquareText,
+        keywords: "contact form enquiries questions inbox type away",
+      },
     ],
   },
   // Tours: who's coming to see a building, and the times they can book.

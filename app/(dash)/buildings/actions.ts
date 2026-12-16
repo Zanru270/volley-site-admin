@@ -11,6 +11,8 @@ import { sweepUnusedUploads } from "@/lib/media-sweep";
 import { photoUrls } from "@/lib/photos";
 import type { BuildingBanner, BuildingPhotos, Included, Location, Photo } from "@/lib/types";
 import { INCLUDED_LISTS } from "@/lib/included";
+import { appSupabase } from "@/lib/appSupabase";
+import { matchBuilding } from "@/lib/app/unitLabels";
 
 const orNull = <T,>(v: T | "" | null | undefined) =>
   v === "" || v === undefined ? null : v;
@@ -344,4 +346,52 @@ export async function createBuilding(input: { name: string; city: string }): Pro
     };
   if (error) return failed(error);
   return { ...saved(await revalidateSite(CACHE_TAGS.LOCATIONS)), slug };
+}
+
+/* ---- Volley app building ---------------------------------------------------
+
+   Which of the Volley app's buildings a website building is
+   (AppBuildingSelect, on its card). Saved straight away, as its
+   visibility is. */
+
+export type AppBuildingLink =
+  | { ok: false; message: string }
+  | {
+      ok: true;
+      options: { id: string; name: string }[];
+      current: string | null;
+      // Not linked yet: the app building whose name looks like it.
+      guess: string | null;
+    };
+
+export async function getAppBuildingLink(slug: string): Promise<AppBuildingLink> {
+  const { supabase } = await requireAdmin();
+  const app = appSupabase();
+  if (!app) return { ok: false, message: "The Volley app isn't connected." };
+  const [{ data: apps, error }, { data: row, error: rowError }] = await Promise.all([
+    app.from("buildings").select("id, slug, name").order("name"),
+    supabase.from("locations").select("slug, name, app_building_id").eq("slug", slug).maybeSingle(),
+  ]);
+  if (error) return failed(error) as { ok: false; message: string };
+  if (rowError?.code === "42703")
+    return { ok: false, message: "Run supabase/building-app-link.sql once, in Supabase's SQL editor, to link buildings." };
+  if (rowError) return failed(rowError) as { ok: false; message: string };
+  const current = (row?.app_building_id as string | null) ?? null;
+  const guess = current ? null : (matchBuilding(row?.name || slug, apps ?? []) ?? matchBuilding(slug, apps ?? []))?.id ?? null;
+  return { ok: true, options: (apps ?? []).map(({ id, name }) => ({ id, name })), current, guess };
+}
+
+export async function saveAppBuilding(slug: string, appBuildingId: string | null): Promise<Result> {
+  const { supabase } = await requireAdmin();
+  if (appBuildingId && !/^[0-9a-f-]{36}$/i.test(appBuildingId)) return { ok: false, message: "That isn't one of the choices." };
+  const { data, error } = await supabase
+    .from("locations")
+    .update({ app_building_id: appBuildingId })
+    .eq("slug", slug)
+    .select("slug");
+  if (error?.code === "PGRST204")
+    return { ok: false, message: "Couldn't save: run supabase/building-app-link.sql once, in Supabase's SQL editor." };
+  if (error) return failed(error);
+  if (!data?.length) return { ok: false, message: "Couldn't save: not allowed (0 rows saved)." };
+  return { ok: true, message: appBuildingId ? "Linked to the Volley app." : "No longer linked." };
 }

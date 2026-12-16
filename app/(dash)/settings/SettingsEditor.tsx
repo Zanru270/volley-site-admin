@@ -61,7 +61,11 @@ export default function SettingsEditor({
               placeholder={fallback.from || (domain ? `noreply@${domain}` : "noreply@…")}
             />
           </Field>
-          <Field label="Reply-to address" hint="Where replies go: the inbox someone reads." className="md:col-span-2">
+          <Field
+            label="Reply-to address"
+            hint="Where replies go: the inbox someone reads. Contact form messages are sent here too."
+            className="md:col-span-2"
+          >
             <input
               type="email"
               className={inputClass}

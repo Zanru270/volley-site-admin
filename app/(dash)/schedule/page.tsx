@@ -20,7 +20,11 @@ export default async function SchedulePage() {
   ]);
   // Each building's name as it reads now, renamed or not.
   // Each building, in the website's order, by the name it reads now.
-  const houses = buildings.map((b) => ({ slug: b.slug, name: buildingName(b).replace(/^Volley /, "") }));
+  const houses = buildings.map((b) => ({
+    slug: b.slug,
+    name: buildingName(b).replace(/^Volley /, ""),
+    draft: b.visibility === "draft",
+  }));
   return (
     <>
       <PageHeader
