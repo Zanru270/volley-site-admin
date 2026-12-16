@@ -115,9 +115,9 @@ export const DEFAULT_FOOTER: FooterSettings = {
   ],
   legal: [
     {
-      key: "terms",
-      label: "Terms & Conditions",
-      href: "/terms-and-conditions",
+      key: "privacy",
+      label: "Privacy Policy",
+      href: "/privacy-policy",
       on: true,
     },
     {
@@ -140,3 +140,15 @@ export const DEFAULT_FOOTER: FooterSettings = {
   },
   tagline: "Nothing really ends",
 };
+
+/* A footer saved before the Privacy Policy had its own page still has the
+   old "Terms & Conditions" link (/terms-and-conditions, which showed the
+   policy): that link becomes the Privacy Policy, in its place. One with
+   neither gets the Privacy Policy first. The website does the same
+   (getFooter in its lib/content.js), so both show the same list. */
+const PRIVACY_LINK: FooterLink = { key: "privacy", label: "Privacy Policy", href: "/privacy-policy", on: true };
+export function withPrivacyLink(legal: FooterLink[] = []): FooterLink[] {
+  const isOld = (l: FooterLink) => l.key === "terms" || l.href === "/terms-and-conditions";
+  const links = legal.map((l) => (isOld(l) ? { ...PRIVACY_LINK, on: l.on } : l));
+  return links.some((l) => l.key === "privacy") ? links : [PRIVACY_LINK, ...links];
+}

@@ -20,6 +20,7 @@ import {
   RotateCw,
   Sparkles,
   ThumbsUp,
+  Trash2,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -27,7 +28,11 @@ import { Badge, button, CountPill, Field, SearchBox, textareaClass } from "@/com
 import CustomSelect from "@/components/CustomSelect";
 import { useAction } from "@/components/forms";
 import { useToast } from "@/components/ToastProvider";
+import { useConfirm } from "@/components/ConfirmProvider";
 import {
+  daysUntil,
+  ID_KEEP_DAYS,
+  idDeleteBy,
   UNDECIDED,
   WAITLIST_STATUSES,
   WAITLIST_TABS,
@@ -41,6 +46,7 @@ import {
   acceptApplicant,
   acceptOffer,
   declineApplicant,
+  deleteIdPhoto,
   inviteToInterview,
   previewEmail,
   resendPasswordLink,
@@ -131,7 +137,8 @@ export default function ApplicationsList({
   const [emailing, setEmailing] = useState<{ entry: WaitlistEntry; kind: EmailKind } | null>(null);
   const [placing, setPlacing] = useState<WaitlistEntry | null>(null);
   const { pending, run } = useAction();
-  // Read once on load, for "This week": reading the clock while drawing would change it.
+  const confirm = useConfirm();
+  // Read once on load, for "This week" and the ID photos' countdowns: reading the clock while drawing would change it.
   const [loadedAt] = useState(() => Date.now());
 
   const houses = [...new Set(entries.map((e) => e.house).filter(Boolean))].sort();
@@ -163,6 +170,15 @@ export default function ApplicationsList({
     run(() => setWaitlistStatus(e.id, status), `Marked ${statusLabel(status).toLowerCase()}`, undefined, () =>
       showStatus({ id: e.id, status }),
     );
+  const removeId = async (e: WaitlistEntry) => {
+    const ok = await confirm({
+      title: "Delete ID photo?",
+      message: `${fullName(e)}'s driver's licence or ID photo will be deleted for good. Their application stays.`,
+      confirmText: "Delete photo",
+      variant: "danger",
+    });
+    if (ok) run(() => deleteIdPhoto(e.id), "ID photo deleted");
+  };
   const openDecision = (entry: WaitlistEntry, kind: EmailKind) =>
     kind === "accept" && accounts ? setPlacing(entry) : setEmailing({ entry, kind });
 
@@ -250,6 +266,8 @@ export default function ApplicationsList({
               onDecide={(kind) => openDecision(e, kind)}
               onResend={() => run(() => resendPasswordLink(e.id), "Link sent")}
               onSchedule={() => setScheduling(e)}
+              onDeleteId={() => removeId(e)}
+              now={loadedAt}
             />
           ))}
         </ul>
@@ -314,6 +332,8 @@ function Row({
   onDecide,
   onResend,
   onSchedule,
+  onDeleteId,
+  now,
 }: {
   entry: WaitlistEntry;
   open: boolean;
@@ -325,8 +345,11 @@ function Row({
   onDecide: (kind: EmailKind) => void;
   onResend: () => void;
   onSchedule: () => void;
+  onDeleteId: () => void;
+  now: number;
 }) {
   const undecided = UNDECIDED.includes(e.status);
+  const deleteBy = idDeleteBy(e);
   const idPhoto = `/waitlist/applications/${e.id}/id-document`;
   const item = (label: string, value: React.ReactNode) =>
     value ? (
@@ -368,7 +391,10 @@ function Row({
           {`${e.name[0] ?? ""}${e.surname[0] ?? ""}`.toUpperCase()}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-ink">{fullName(e)}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-sm font-medium text-ink">{fullName(e)}</span>
+            {deleteBy && <IdCountdown deleteBy={deleteBy} now={now} />}
+          </span>
           <span className="block truncate text-xs text-ink/55">{[e.house, e.unit].filter(Boolean).join(" · ")}</span>
         </span>
         <span className="hidden truncate text-xs text-ink/50 md:block md:w-56">{e.email}</span>
@@ -411,9 +437,34 @@ function Row({
             <section>
               <h4 className="mb-2 text-xs font-medium tracking-wide text-ink/45 uppercase">Driver&rsquo;s licence or ID</h4>
               {e.id_document_path ? (
-                <IdPhoto src={idPhoto} alt={`${fullName(e)}'s ID`} />
+                <>
+                  <IdPhoto src={idPhoto} alt={`${fullName(e)}'s ID`} />
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-ink/55">
+                      {deleteBy
+                        ? daysUntil(deleteBy, now) > 0
+                          ? `Delete by ${date(deleteBy.toISOString())}`
+                          : "Due to be deleted now"
+                        : e.status === "accepted"
+                          ? "Kept with their lease"
+                          : `Kept while open; ${ID_KEEP_DAYS} days once closed`}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onDeleteId}
+                      disabled={pending}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-ink/55 transition-colors hover:bg-pink/15 hover:text-brick disabled:opacity-50"
+                    >
+                      <Trash2 className="size-3.5" /> Delete ID photo
+                    </button>
+                  </div>
+                </>
               ) : (
-                <p className="rounded-xl bg-white px-4 py-3 text-sm text-ink/55">Not sent: they applied before the form asked for it.</p>
+                <p className="rounded-xl bg-white px-4 py-3 text-sm text-ink/55">
+                  {undecided
+                    ? "Not sent: they applied before the form asked for it."
+                    : "None on file: deleted, or they applied before the form asked for it."}
+                </p>
               )}
             </section>
             {(e.admin_notes || placedIn || e.decided_at) && (
@@ -520,6 +571,19 @@ function Row({
         </div>
       )}
     </li>
+  );
+}
+
+/* How long until a Closed (or Declined) application's ID photo has to be
+   deleted (the Privacy Policy's 90 days): yellow while there's time, orange
+   from 45 days left, red from 14, and "overdue" once it's due. */
+function IdCountdown({ deleteBy, now }: { deleteBy: Date; now: number }) {
+  const days = daysUntil(deleteBy, now);
+  const tone = days <= 14 ? "red" : days <= 45 ? "orange" : "yellow";
+  return (
+    <span title={`ID photo to be deleted by ${date(deleteBy.toISOString())}`} className="shrink-0">
+      <Badge tone={tone}>{days <= 0 ? "ID overdue" : `ID: ${days} ${days === 1 ? "day" : "days"}`}</Badge>
+    </span>
   );
 }
 

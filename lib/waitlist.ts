@@ -43,6 +43,28 @@ export const WAITLIST_STATUSES = [
   { value: "closed", label: "Closed" },
 ];
 
+/* ID photos, as the website's Privacy Policy (section 7.1) promises:
+   deleted at once on Decline (declineApplicant); for an application that's
+   Closed, within ID_KEEP_DAYS of closing. Kept while it's open, and with
+   the lease once accepted. */
+export const ID_KEEP_DAYS = 90;
+const DAY = 24 * 3600_000;
+
+/* When this application's ID photo has to be gone by, or null if there's
+   no photo or no clock running. A Closed one from before the close date
+   was kept counts from when they applied, the earliest it can have been;
+   a Declined one still holding a photo (from before Decline deleted it)
+   is due now. */
+export function idDeleteBy(e: WaitlistEntry): Date | null {
+  if (!e.id_document_path) return null;
+  if (e.status === "declined") return new Date(e.decided_at ?? e.created_at);
+  if (e.status === "closed") return new Date(new Date(e.decided_at ?? e.created_at).getTime() + ID_KEEP_DAYS * DAY);
+  return null;
+}
+
+// Whole days from `now` until `when`: 0 or less once it's due.
+export const daysUntil = (when: Date, now: number) => Math.ceil((when.getTime() - now) / DAY);
+
 // Still waiting on a decision: these can be invited, accepted or declined.
 export const UNDECIDED = ["new", "contacted", "interview", "offered"];
 

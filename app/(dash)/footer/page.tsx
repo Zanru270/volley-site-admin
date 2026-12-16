@@ -4,7 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 import { getSetting } from "@/lib/settings";
 import { createPreviewToken } from "@/lib/preview-token";
 import { PageHeader } from "@/components/ui";
-import { DEFAULT_FOOTER, type FooterSettings } from "@/lib/footer";
+import { DEFAULT_FOOTER, withPrivacyLink, type FooterSettings } from "@/lib/footer";
 import FooterEditor from "./FooterEditor";
 
 export const metadata: Metadata = { title: "Footer" };
@@ -18,6 +18,7 @@ export default async function FooterPage() {
   const initial: FooterSettings = {
     ...DEFAULT_FOOTER,
     ...saved,
+    legal: withPrivacyLink(saved?.legal ?? DEFAULT_FOOTER.legal),
     contact: { ...DEFAULT_FOOTER.contact, ...saved?.contact },
   };
   return (

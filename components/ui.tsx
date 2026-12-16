@@ -244,6 +244,8 @@ const TAG: Record<string, string> = {
   yellow: "bg-yellow/55 text-ink/80",
   stone: "bg-bone/80 text-ink/60",
   ink: "bg-ink text-bone",
+  orange: "bg-[#f3ad55]/60 text-ink/80",
+  red: "bg-red text-bone",
 };
 export function Badge({
   tone = "stone",

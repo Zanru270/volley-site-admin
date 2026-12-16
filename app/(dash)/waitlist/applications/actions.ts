@@ -44,7 +44,10 @@ import {
      into a unit, with their login, profile and set-password link
      (acceptApplicant, kept in step with
      volley-app-admin-panel/src/app/(admin)/waitlist/actions.ts).
-   - Decline: the sorry emails (declineApplicant).
+   - Decline: the sorry emails (declineApplicant), and their ID photo is
+     deleted there and then (the website's Privacy Policy, section 7.1).
+   - Delete ID photo: any time, e.g. when a Closed one's 90 days are up
+     (deleteIdPhoto).
    Each email to the student can carry a line of the admin's own, and is
    shown before it goes (previewEmail). */
 
@@ -98,7 +101,10 @@ export async function setWaitlistStatus(id: string, status: string): Promise<Res
     if (!entry) return { ok: false, message: "Application not found." };
     if (!UNDECIDED.includes(entry.status) && entry.status !== "closed")
       return { ok: false, message: "This person has already been accepted or declined." };
-    const { error } = await db.from("waitlist").update({ status }).eq("id", id);
+    /* Closing starts the clock on their ID photo (idDeleteBy in
+       lib/waitlist.ts), so when it closed is kept; opened again, it stops. */
+    const decided_at = status === "closed" ? new Date().toISOString() : null;
+    const { error } = await db.from("waitlist").update({ status, decided_at }).eq("id", id);
     if (error) throw error;
     return { ok: true, message: "Status updated." };
   } catch (err) {
@@ -250,9 +256,36 @@ export async function resendPasswordLink(id: string): Promise<Result> {
   }
 }
 
+/* ---- ID photo ------------------------------------------------------------- */
+
+/* Deletes an application's ID photo from the private waitlist-ids bucket,
+   then forgets where it was. The file goes first: if that fails, the path
+   stays, so the photo still shows as due and can be tried again. */
+async function removeIdPhoto(db: NonNullable<ReturnType<typeof appSupabase>>, entry: WaitlistEntry) {
+  if (!entry.id_document_path) return;
+  const { error: gone } = await db.storage.from("waitlist-ids").remove([entry.id_document_path]);
+  if (gone) throw gone;
+  const { error } = await db.from("waitlist").update({ id_document_path: null }).eq("id", entry.id);
+  if (error) throw error;
+}
+
+export async function deleteIdPhoto(id: string): Promise<Result> {
+  try {
+    const { db, entry } = await loadEntry(id);
+    if (!entry) return { ok: false, message: "Application not found." };
+    if (!entry.id_document_path) return { ok: true, message: "There's no ID photo to delete." };
+    await removeIdPhoto(db, entry);
+    return { ok: true, message: `${entry.name}'s ID photo is deleted.` };
+  } catch (err) {
+    return failed(err);
+  }
+}
+
 /* ---- Decline -------------------------------------------------------------- */
 
-// Sends the sorry emails (student first; it must go), then marks them declined.
+/* Sends the sorry emails (student first; it must go), marks them declined,
+   then deletes their ID photo. They've been told by then, so a photo that
+   won't delete is a warning, not a failure: it shows as due on their card. */
 export async function declineApplicant(id: string, note = ""): Promise<Result> {
   const problem = setupProblem({});
   if (problem) return { ok: false, message: problem };
@@ -270,7 +303,13 @@ export async function declineApplicant(id: string, note = ""): Promise<Result> {
       .update({ status: "declined", decided_at: new Date().toISOString() })
       .eq("id", id);
     if (error) throw error;
-    return { ok: true, message: `${entry.name} has been sent the sorry email.${parentWarning}` };
+    let idWarning = entry.id_document_path ? " Their ID photo is deleted." : "";
+    try {
+      await removeIdPhoto(db, entry);
+    } catch {
+      idWarning = " Their ID photo couldn't be deleted: open their card and use Delete ID photo.";
+    }
+    return { ok: true, message: `${entry.name} has been sent the sorry email.${parentWarning}${idWarning}` };
   } catch (err) {
     return failed(err);
   }
