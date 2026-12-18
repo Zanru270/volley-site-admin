@@ -22,6 +22,9 @@ import { saveWaitlistEmails } from "./actions";
 
 type Who = "student" | "parent";
 
+// The emails' logo, from the website (as lib/app/emails.ts sends it).
+const LOGO = `${(process.env.NEXT_PUBLIC_SITE_URL || "https://www.volleystudent.com").replace(/\/+$/, "")}/images/email/volley-logo-dark.png`;
+
 // What the preview fills the blanks with.
 const SAMPLE = { name: "Alex", parent_name: "Sam", building: "Brooklyn", unit_type: "2 Bedroom" };
 const SAMPLE_NOTE = "We loved your application!";
@@ -186,7 +189,11 @@ export default function EmailsEditor({ initial }: { initial: WaitlistEmails }) {
               Subject: <span className="text-ink">{fillBlanks(t.subject, SAMPLE).replace(/\*\*/g, "")}</span>
             </p>
             <div className="mx-auto max-w-xl bg-white">
-              <p className="border-b border-bone px-6 py-4 text-lg font-bold tracking-[4px] text-ink">VOLLEY</p>
+              <div className="border-b border-bone px-6 py-4">
+                {/* The logo the emails carry (lib/app/emails.ts), from the website. */}
+                {/* eslint-disable-next-line @next/next/no-img-element -- the website's file, as the email has it */}
+                <img src={LOGO} alt="Volley" width={110} height={66} className="h-auto w-27.5" />
+              </div>
               <div className="space-y-4 px-6 py-6 text-[15px] leading-relaxed text-ink">
                 <p className="text-2xl">
                   <Bolded text={fillBlanks(t.heading, SAMPLE)} />

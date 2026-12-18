@@ -26,7 +26,18 @@ const MUTED = "#6b6a63";
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-/* The shared frame: a bone page, a white card, the Volley wordmark, the
+/* The Volley logo at the top of each email: the website's PNG (most email
+   clients won't show an SVG), the same one the newsletter uses. From the
+   live site, since it's fetched by whoever opens the email: a localhost
+   address (this admin run locally) would show them nothing, so the live
+   domain is used instead. */
+function logoUrl() {
+  const site = (process.env.NEXT_PUBLIC_SITE_URL || process.env.MAIN_SITE_URL || "").replace(/\/+$/, "");
+  const base = !site || /localhost|127\.0\.0\.1/.test(site) ? "https://www.volleystudent.com" : site;
+  return `${base}/images/email/volley-logo-dark.png`;
+}
+
+/* The shared frame: a bone page, a white card, the Volley logo, the
    paragraphs, an optional button, and the sign-off. */
 function layout({
   heading,
@@ -47,7 +58,7 @@ function layout({
 <tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff">
 <tr><td style="padding:28px 32px;border-bottom:1px solid ${BONE}">
-<span style="font-size:22px;font-weight:bold;letter-spacing:4px;color:${INK}">VOLLEY</span>
+<img src="${esc(logoUrl())}" width="110" height="66" alt="Volley" style="display:block;width:110px;height:auto;border:0">
 </td></tr>
 <tr><td style="padding:32px">
 <h1 style="margin:0 0 20px;font-size:24px;font-weight:normal;color:${INK}">${heading}</h1>
