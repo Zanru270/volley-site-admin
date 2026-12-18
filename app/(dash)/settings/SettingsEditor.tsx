@@ -1,7 +1,7 @@
 "use client";
 
-import { CircleCheck, Send, TriangleAlert } from "lucide-react";
-import { Badge, button, Card, Field, inputClass, textareaClass, Toggle } from "@/components/ui";
+import { CircleCheck, Pause, Play, Send, TriangleAlert } from "lucide-react";
+import { Badge, button, Card, Field, inputClass, textareaClass } from "@/components/ui";
 import SaveBar from "@/components/SaveBar";
 import ImageUploader from "@/components/ImageUploader";
 import { useAction, useSettingsForm } from "@/components/forms";
@@ -213,18 +213,20 @@ export default function SettingsEditor({
           (s.toursPaused || s.applicationsPaused) && <Badge tone="orange">{s.toursPaused && s.applicationsPaused ? "Both paused" : "Paused"}</Badge>
         }
       >
-        <div className="space-y-6">
+        <div className="space-y-3">
           <PauseSwitch
-            label="Pause tour bookings"
+            label="Tour bookings"
             on={s.toursPaused}
+            wasOn={saved.site.toursPaused}
             onToggle={(toursPaused) => setSite({ toursPaused })}
             message={s.toursMessage}
             onMessage={(toursMessage) => setSite({ toursMessage })}
             placeholder={d.toursMessage}
           />
           <PauseSwitch
-            label="Pause applications"
+            label="Applications"
             on={s.applicationsPaused}
+            wasOn={saved.site.applicationsPaused}
             onToggle={(applicationsPaused) => setSite({ applicationsPaused })}
             message={s.applicationsMessage}
             onMessage={(applicationsMessage) => setSite({ applicationsMessage })}
@@ -238,9 +240,13 @@ export default function SettingsEditor({
   );
 }
 
+/* One form's pause and play: whether it's open, and a round button that
+   pauses it (or plays it again). Like the rest of the page it takes effect
+   on Save, so until then the line says what Save will do. */
 function PauseSwitch({
   label,
   on,
+  wasOn,
   onToggle,
   message,
   onMessage,
@@ -248,16 +254,45 @@ function PauseSwitch({
 }: {
   label: string;
   on: boolean;
+  // As saved: to say what Save will do.
+  wasOn: boolean;
   onToggle: (on: boolean) => void;
   message: string;
   onMessage: (message: string) => void;
   placeholder: string;
 }) {
+  const status =
+    on === wasOn
+      ? on
+        ? "Paused: their button opens your message instead of the form."
+        : "Open: taking them as usual."
+      : on
+        ? "Pauses when you save."
+        : "Opens again when you save.";
   return (
-    <div className="space-y-3">
-      <Toggle checked={on} onChange={onToggle} label={label} description={on ? "Paused: no one can book or apply." : "Open as usual."} />
+    <div className={`rounded-xl border p-4 transition-colors md:p-5 ${on ? "border-[#f3ad55] bg-[#f3ad55]/10" : "border-ink/10 bg-white"}`}>
+      <div className="flex items-center gap-4">
+        <button
+          type="button"
+          onClick={() => onToggle(!on)}
+          aria-pressed={on}
+          aria-label={on ? `Play: open ${label.toLowerCase()} again` : `Pause ${label.toLowerCase()}`}
+          className={`flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full transition-all active:scale-90 focus-visible:ring-3 focus-visible:ring-ink/20 focus-visible:outline-none ${
+            on ? "bg-ink text-lemon hover:bg-black" : "bg-bone text-ink hover:bg-ink hover:text-lemon"
+          }`}
+        >
+          {on ? <Play className="size-5 translate-x-px fill-current" /> : <Pause className="size-5 fill-current" />}
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
+            {label}
+            <Badge tone={on ? "orange" : "lemon"}>{on ? "Paused" : "Open"}</Badge>
+          </p>
+          <p className="mt-0.5 text-xs text-ink/55">{status}</p>
+        </div>
+      </div>
       {on && (
-        <Field label="Their message" hint="What people see instead of the form.">
+        <Field label="Their message" hint="What people see instead of the form." className="mt-4">
           <textarea rows={2} className={textareaClass} value={message} onChange={(ev) => onMessage(ev.target.value)} placeholder={placeholder} />
         </Field>
       )}
