@@ -3,15 +3,15 @@
 import { TriangleAlert } from "lucide-react";
 import { Card, Field, inputClass } from "@/components/ui";
 import SaveBar from "@/components/SaveBar";
-import { StringList, useSettingsForm } from "@/components/forms";
+import { useSettingsForm } from "@/components/forms";
 import { useLeaveGuard } from "@/lib/navigation-guard";
 import { useDraftBackup, useSaveWhenOnline } from "@/lib/offline";
-import type { EmailSettings } from "@/lib/email-settings";
+import type { EmailSender } from "@/lib/email-settings";
 import { saveEmailSettings } from "./actions";
 
 /* Email settings: who emails come from and where replies go (every email
-   the admin and the website send), and who on the team is told about the
-   waitlist. A blank field uses the server's own setting, shown as its
+   the admin and the website send). Who on the team hears about what is on
+   each page (components/NotifySettingsButton.tsx). A blank field uses the server's own setting, shown as its
    placeholder. The save bar comes up once anything changes. */
 export default function SettingsEditor({
   initial,
@@ -19,17 +19,17 @@ export default function SettingsEditor({
   domain,
   fallback,
 }: {
-  initial: EmailSettings;
+  initial: EmailSender;
   mailReady: boolean;
   domain: string;
-  fallback: { from: string; replyTo: string; notify: string };
+  fallback: { from: string; replyTo: string };
 }) {
   const { value: v, setValue: setV, saved, dirty, pending, save, reset } = useSettingsForm(initial, saveEmailSettings);
   useLeaveGuard(dirty);
   // Unsaved changes kept on this device; Save waits out a lost connection.
   useDraftBackup("settings-email", v, saved, setV);
   const saveOnline = useSaveWhenOnline(save);
-  const set = (patch: Partial<EmailSettings>) => setV({ ...v, ...patch });
+  const set = (patch: Partial<EmailSender>) => setV({ ...v, ...patch });
   const offDomain = domain && v.fromEmail.includes("@") && !v.fromEmail.toLowerCase().endsWith(`@${domain.toLowerCase()}`);
 
   return (
@@ -82,23 +82,10 @@ export default function SettingsEditor({
         )}
       </Card>
 
-      <Card
-        title="Waitlist notices"
-        description="Everyone here is emailed when someone is invited to an interview or accepted, and their interview invites are sent from the Reply-to address."
-      >
-        <StringList
-          type="email"
-          values={v.notify}
-          onChange={(notify) => set({ notify })}
-          addLabel="Add someone"
-          placeholder="name@bowandarc.co.za"
-        />
-        {!v.notify.length && (
-          <p className="mt-3 text-sm text-ink/50">
-            {fallback.notify ? `No one added, so notices go to ${fallback.notify}.` : "No one added, so no notices are sent."}
-          </p>
-        )}
-      </Card>
+      <p className="text-sm leading-relaxed text-ink/60">
+        Who on the team is emailed, and whether visitors get a confirmation, is set on each page: Tour bookings and
+        Waitlist &gt; Applications, under Email settings.
+      </p>
 
       <SaveBar dirty={dirty} pending={pending} waiting={saveOnline.waiting} onSave={saveOnline.save} onDiscard={reset} />
     </div>

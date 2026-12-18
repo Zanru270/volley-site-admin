@@ -187,12 +187,13 @@ begin
   end loop;
 end $$;
 
--- Every setting is public but the team's email addresses (email_team,
--- the Settings page's waitlist notices): admins only. See email-settings.sql.
+-- Every setting is public but the team's email addresses (email_team, and
+-- each page's Email settings, notify_*): admins only. See
+-- notify-settings.sql.
 drop policy if exists "Anyone reads" on public.settings;
 create policy "Anyone reads" on public.settings
   for select to anon, authenticated
-  using (key <> 'email_team' or public.is_admin());
+  using ((key <> 'email_team' and key not like 'notify\_%') or public.is_admin());
 
 -- Drafts stay hidden from the public site.
 drop policy if exists "Anyone reads published" on public.articles;

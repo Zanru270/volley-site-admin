@@ -1,15 +1,19 @@
 import "server-only";
 import { createServiceClient } from "@/lib/supabase/service";
+import { NOTIFY_KEYS, notifyWithDefaults, type NotifyKind, type NotifySettings } from "@/lib/notify-settings";
 
-/* Who emails come from, and who on the team hears about the waitlist, as
-   the Settings page keeps them. Two settings, so the team's addresses
-   stay private:
+/* Who emails come from, as the Settings page keeps them, and who on the
+   team hears about the waitlist, as the Applications page's "Email
+   settings" keeps them (lib/notify-settings.ts). Kept apart so the team's
+   addresses stay private:
 
    - `email_sender`: the name and address emails come from, and where
      replies go. Readable by the website too, which sends the newsletter's
      welcome email (its lib/mailgun.js).
-   - `email_team`: the team's addresses for waitlist notices. Only admins
-     can read it (supabase/email-settings.sql).
+   - `notify_waitlist` / `notify_tours`: each page's emails and team
+     addresses. Only admins can read them (supabase/notify-settings.sql).
+   - `email_team`: where the Settings page used to keep the waitlist's
+     team addresses. Still read, until the Applications page's are saved.
 
    Anything left blank falls back to the server's own settings
    (MAILGUN_FROM_EMAIL, MAILGUN_REPLY_TO, WAITLIST_NOTIFY_EMAIL). The
@@ -49,8 +53,46 @@ const listOf = (value?: string) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+/* A page's saved email settings, as they are (for its panel). */
+export async function readNotifySettings(kind: NotifyKind): Promise<NotifySettings> {
+  const { data, error } = await createServiceClient()
+    .from("settings")
+    .select("value")
+    .eq("key", NOTIFY_KEYS[kind])
+    .maybeSingle();
+  if (error) throw error;
+  return notifyWithDefaults(data?.value);
+}
+
+/* Who on the team hears about the waitlist when no one's been added on
+   the Applications page: the Settings page's old list, else the server's. */
+export async function waitlistTeamFallback(): Promise<string[]> {
+  let old: string[] = [];
+  try {
+    old = (await readEmailSettings()).notify;
+  } catch (err) {
+    console.error("[waitlistTeamFallback]", (err as Error).message);
+  }
+  return old.length ? old : listOf(process.env.WAITLIST_NOTIFY_EMAIL);
+}
+
+/* What sending uses for a page: its settings, with the waitlist's team
+   falling back as above. Never fails: if they can't be read, the defaults
+   (both emails on) and the fallback are used. */
+export async function notifySettings(kind: NotifyKind): Promise<NotifySettings> {
+  let saved = notifyWithDefaults(null);
+  try {
+    saved = await readNotifySettings(kind);
+  } catch (err) {
+    console.error("[notifySettings]", (err as Error).message);
+  }
+  if (!saved.emails.length && kind === "waitlist") return { ...saved, emails: await waitlistTeamFallback() };
+  return saved;
+}
+
 /* What sending uses: the saved settings, else the server's. Never fails:
-   if the settings can't be read, the server's are used. */
+   if the settings can't be read, the server's are used. `notify`: the
+   waitlist's team (interview and acceptance notices). */
 export async function emailSettings(): Promise<{ from: string; replyTo: string; notify: string[] }> {
   let saved = BLANK_EMAIL_SETTINGS;
   try {
@@ -67,6 +109,6 @@ export async function emailSettings(): Promise<{ from: string; replyTo: string; 
   return {
     from,
     replyTo: saved.replyTo || process.env.MAILGUN_REPLY_TO || "",
-    notify: saved.notify.length ? saved.notify : listOf(process.env.WAITLIST_NOTIFY_EMAIL),
+    notify: (await notifySettings("waitlist")).emails,
   };
 }

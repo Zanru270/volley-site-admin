@@ -425,3 +425,106 @@ export function interviewTimeTeam(
     text: textOf([`Hi ${interviewer},`, opening, ...(m.kind === "cancelled" ? [] : [detailsText(m), CALENDAR_TEXT]), about]),
   };
 }
+
+/* ---- New bookings and applications ------------------------------------------
+   Sent by /api/notify when the website saves a tour booking or a waitlist
+   application, if that page's Email settings have them on: a
+   confirmation to the visitor, and a note to the team. */
+
+export type TourMail = {
+  name: string;
+  surname: string;
+  email: string;
+  phone: string;
+  building: string; // "Volley Brooklyn"
+  when: string; // "Friday 9 January, 10:00 to 10:30"
+  address: string;
+  party: string;
+  notes: string;
+};
+
+export function tourBooked(t: TourMail) {
+  const heading = "Your tour is booked";
+  const lines = [
+    `Hi ${t.name},`,
+    `Thanks for booking a tour of ${t.building}. We look forward to showing you around.`,
+    `When: ${t.when}`,
+    ...(t.address ? [`Where: ${t.address}`] : []),
+    `If you can no longer make it, or need another time, just reply to this email and we'll sort it out.`,
+  ];
+  return {
+    subject: `Your tour of ${t.building}: ${t.when}`,
+    html: layout({ heading: esc(heading), paragraphs: lines.map(esc) }),
+    text: textOf([heading, ...lines]),
+  };
+}
+
+export function tourTeam(t: TourMail, link: string) {
+  const who = `${t.name} ${t.surname}`.trim();
+  const heading = `New tour: ${who}`;
+  const lines = [
+    `${who} has booked a tour of ${t.building}.`,
+    `When: ${t.when}`,
+    `Email: ${t.email}`,
+    `Phone: ${t.phone}`,
+    ...(t.party ? [`Coming along: ${t.party}`] : []),
+    ...(t.notes ? [`Notes: ${t.notes}`] : []),
+  ];
+  return {
+    subject: `New tour: ${who}, ${t.building}, ${t.when}`,
+    html: layout({
+      heading: esc(heading),
+      paragraphs: lines.map(esc),
+      button: { label: "Open Tour bookings", href: link, note: "Or copy this link:" },
+    }),
+    text: textOf([heading, ...lines, `Tour bookings: ${link}`]),
+  };
+}
+
+export type ApplicationMail = {
+  name: string;
+  surname: string;
+  email: string;
+  phone: string;
+  house: string;
+  unit: string;
+  parent_name: string;
+  parent_surname: string;
+  parent_email: string;
+  parent_phone: string;
+};
+
+export function applicationReceived(a: ApplicationMail) {
+  const heading = "We've got your application";
+  const lines = [
+    `Hi ${a.name},`,
+    `Thanks for applying to Volley. You're on the waitlist for ${a.house} (${a.unit}).`,
+    `We'll look at your application and be in touch by email about the next step, usually a short interview.`,
+    `If anything changes in the meantime, just reply to this email.`,
+  ];
+  return {
+    subject: "We've got your Volley application",
+    html: layout({ heading: esc(heading), paragraphs: lines.map(esc) }),
+    text: textOf([heading, ...lines]),
+  };
+}
+
+export function applicationTeam(a: ApplicationMail, link: string) {
+  const who = `${a.name} ${a.surname}`.trim();
+  const heading = `New application: ${who}`;
+  const lines = [
+    `${who} has joined the waitlist through the website.`,
+    `Asked for: ${a.house}, ${a.unit}`,
+    `Student: ${a.email}, ${a.phone}`,
+    `Parent or guardian: ${`${a.parent_name} ${a.parent_surname}`.trim()}, ${a.parent_email}, ${a.parent_phone}`,
+  ];
+  return {
+    subject: heading,
+    html: layout({
+      heading: esc(heading),
+      paragraphs: lines.map(esc),
+      button: { label: "Open their application", href: link, note: "Or copy this link:" },
+    }),
+    text: textOf([heading, ...lines, `Their application: ${link}`]),
+  };
+}

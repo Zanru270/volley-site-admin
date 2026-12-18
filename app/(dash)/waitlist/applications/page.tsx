@@ -13,6 +13,9 @@ import { accountsOn } from "./actions";
 import ApplicationsList from "./ApplicationsList";
 import EmailsEditor from "./EmailsEditor";
 import Link from "next/link";
+import NotifySettingsButton from "@/components/NotifySettingsButton";
+import { readNotifySettings, waitlistTeamFallback } from "@/lib/email-settings";
+import { mailConfigured } from "@/lib/app/mailgun";
 import { WAITLIST_EMAIL_KEY, withDefaults } from "@/lib/waitlist-emails";
 
 export const metadata: Metadata = { title: "Applications" };
@@ -28,6 +31,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
   const { supabase } = await requireAdmin();
   const app = appSupabase();
   const emails = view === "emails";
+  const notify = await readNotifySettings("waitlist");
   // Two tabs: the people, and the wording of the emails they're sent.
   const tab = (href: string, label: string, on: boolean) => (
     <Link
@@ -45,6 +49,14 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
       <PageHeader
         icon={Inbox}
         title="Applications"
+        actions={
+          <NotifySettingsButton
+            kind="waitlist"
+            initial={notify}
+            fallback={notify.emails.length ? [] : await waitlistTeamFallback()}
+            mailReady={mailConfigured()}
+          />
+        }
         description={
           emails
             ? "The wording of the emails Interview invite, Accept and Decline send, to the student and to their parent."

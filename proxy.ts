@@ -35,7 +35,9 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const user = data?.claims?.sub;
 
-  if (!user && request.nextUrl.pathname !== "/login") {
+  // /api/notify: the website's call, checked by its own shared secret.
+  const open = request.nextUrl.pathname === "/login" || request.nextUrl.pathname === "/api/notify";
+  if (!user && !open) {
     const redirect = NextResponse.redirect(new URL("/login", request.url));
     // Keep any refreshed or cleared session cookies.
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));

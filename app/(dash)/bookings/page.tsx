@@ -5,6 +5,9 @@ import { appSupabase } from "@/lib/appSupabase";
 import { Card, PageHeader } from "@/components/ui";
 import { BOOKINGS_DESCRIPTION, type Booking } from "@/lib/bookings";
 import BookingsList from "./BookingsList";
+import NotifySettingsButton from "@/components/NotifySettingsButton";
+import { readNotifySettings } from "@/lib/email-settings";
+import { mailConfigured } from "@/lib/app/mailgun";
 
 export const metadata: Metadata = { title: "Tour bookings" };
 
@@ -15,7 +18,21 @@ export const metadata: Metadata = { title: "Tour bookings" };
 export default async function BookingsPage() {
   await requireAdmin();
   const app = appSupabase();
-  const header = <PageHeader icon={CalendarCheck} title="Tour bookings" description={BOOKINGS_DESCRIPTION} />;
+  const header = (
+    <PageHeader
+      icon={CalendarCheck}
+      title="Tour bookings"
+      description={BOOKINGS_DESCRIPTION}
+      actions={
+        <NotifySettingsButton
+          kind="tours"
+          initial={await readNotifySettings("tours")}
+          fallback={[]}
+          mailReady={mailConfigured()}
+        />
+      }
+    />
+  );
   if (!app)
     return (
       <>
