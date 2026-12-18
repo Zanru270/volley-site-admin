@@ -308,6 +308,13 @@ export default function ApplicationsList({
           accepting={pending}
           onClose={() => setPlacing(null)}
           onAccept={async (apartmentId) => {
+            const ok = await confirm({
+              title: `Accept ${fullName(placing)}?`,
+              message: "Their Volley account is made in this unit, and they and their parent are emailed. This can't be undone.",
+              confirmText: "Yes, accept",
+              variant: "confirm",
+            });
+            if (!ok) return;
             if (await run(() => acceptApplicant(placing.id, apartmentId), `${placing.name} accepted`)) {
               setPlacing(null);
               router.refresh();
@@ -613,6 +620,7 @@ function EmailWindow({
   onDone: () => void;
 }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [building, setBuilding] = useState(buildings.includes(e.house) ? e.house : (buildings[0] ?? e.house));
   const [roomType, setRoomType] = useState(unitTypes.includes(e.unit) ? e.unit : (unitTypes[0] ?? e.unit));
   const [note, setNote] = useState("");
@@ -642,7 +650,21 @@ function EmailWindow({
     };
   }, [sending, onClose]);
 
-  const send = () =>
+  /* Accept and Decline can't be taken back (the emails go), so they ask
+     once more first, saying what will happen. */
+  const send = async () => {
+    if (kind !== "interview") {
+      const decline = kind === "decline";
+      const ok = await confirm({
+        title: decline ? `Decline ${fullName(e)}?` : `Accept ${fullName(e)}?`,
+        message: decline
+          ? `They${e.parent_email ? " and their parent" : ""} get the sorry email, and their ID photo is deleted. This can't be undone.`
+          : `They${e.parent_email ? " and their parent" : ""} are emailed that they have a place at Volley ${building} (${roomType}), and the team gets a note. This can't be undone.`,
+        confirmText: decline ? "Yes, decline" : "Yes, accept",
+        variant: decline ? "danger" : "confirm",
+      });
+      if (!ok) return;
+    }
     start(async () => {
       const result =
         kind === "interview"
@@ -653,6 +675,7 @@ function EmailWindow({
       toast.result(result, WINDOW[kind].done(e.name));
       if (result.ok) onDone();
     });
+  };
 
   return (
     <div className="fixed inset-0 z-100 flex items-center justify-center bg-ink/40 p-3 backdrop-blur-[2px]" onClick={sending ? undefined : onClose}>
@@ -726,6 +749,7 @@ function EmailWindow({
             <p className="mt-2 text-xs text-ink/50">
               {e.parent_email ? `Their parent (${e.parent_email}) gets one too.` : "They gave no parent's email."}
               {kind !== "decline" && " The team gets a note with their details, to follow up."}
+              {kind === "decline" && " Their ID photo is deleted once it's sent."}
             </p>
           </section>
         </div>

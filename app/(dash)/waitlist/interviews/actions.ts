@@ -128,9 +128,16 @@ async function sendInterviewMails(entry: WaitlistEntry, plan: InterviewPlan, kin
   const sender = await emailSettings();
   const organiser = sender.replyTo || sender.notify[0] || "noreply@volley.co.za";
   const attachment = { filename: "interview.ics", content: ics(event, organiser), contentType: "text/calendar; charset=utf-8" };
-  await sendMail({ to: entry.email, ...interviewTimeStudent(entry.name, mail, note), attachment });
 
+  /* The time is saved before this runs, so no email failing here undoes
+     it: each failure is a warning on the toast, the student's included,
+     rather than a "couldn't save" that would have it set twice. */
   const warnings: string[] = [];
+  try {
+    await sendMail({ to: entry.email, ...interviewTimeStudent(entry.name, mail, note), attachment });
+  } catch (err) {
+    warnings.push(`${entry.email}, the student (${(err as Error).message})`);
+  }
   const tryMail = async (to: string, message: { subject: string; html: string; text: string }) => {
     try {
       await sendMail({ to, ...message, attachment });
@@ -143,7 +150,7 @@ async function sendInterviewMails(entry: WaitlistEntry, plan: InterviewPlan, kin
     const email = settings.interviewers.find((i) => i.name === name)?.email;
     if (email) await tryMail(email, interviewTimeTeam(name, entry, mail));
   }
-  return warnings.length ? ` These emails didn't send: ${warnings.join("; ")}.` : "";
+  return warnings.length ? ` It's saved, but these emails didn't send: ${warnings.join("; ")}.` : "";
 }
 
 /* Schedules (or moves) someone's interview to `plan`, marks them
@@ -186,7 +193,7 @@ export async function scheduleInterview(id: string, plan: InterviewPlan, options
     const { mail } = describe(entry, plan, kind);
     return {
       ok: true,
-      message: `${entry.name}'s interview is ${kind === "moved" ? "moved to" : "set for"} ${mail.when}.${options.email ? " Everyone's been emailed." : ""}${warnings}`,
+      message: `${entry.name}'s interview is ${kind === "moved" ? "moved to" : "set for"} ${mail.when}.${options.email && !warnings ? " Everyone's been emailed." : ""}${warnings}`,
     };
   } catch (err) {
     return failed(err);
@@ -204,7 +211,7 @@ export async function cancelInterview(id: string, options: { email: boolean }): 
     const { error } = await db.from("waitlist").update({ interview_at: null }).eq("id", id);
     if (error) throw error;
     const warnings = options.email ? await sendInterviewMails(entry, plan, "cancelled", settings, "") : "";
-    return { ok: true, message: `${entry.name}'s interview is cancelled.${options.email ? " Everyone's been emailed." : ""}${warnings}` };
+    return { ok: true, message: `${entry.name}'s interview is cancelled.${options.email && !warnings ? " Everyone's been emailed." : ""}${warnings}` };
   } catch (err) {
     return failed(err);
   }
