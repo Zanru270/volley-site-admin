@@ -272,17 +272,6 @@ function PauseSwitch({
   return (
     <div className={`rounded-xl border p-4 transition-colors md:p-5 ${on ? "border-[#f3ad55] bg-[#f3ad55]/10" : "border-ink/10 bg-white"}`}>
       <div className="flex items-center gap-4">
-        <button
-          type="button"
-          onClick={() => onToggle(!on)}
-          aria-pressed={on}
-          aria-label={on ? `Play: open ${label.toLowerCase()} again` : `Pause ${label.toLowerCase()}`}
-          className={`flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full transition-all active:scale-90 focus-visible:ring-3 focus-visible:ring-ink/20 focus-visible:outline-none ${
-            on ? "bg-ink text-lemon hover:bg-black" : "bg-bone text-ink hover:bg-ink hover:text-lemon"
-          }`}
-        >
-          {on ? <Play className="size-5 translate-x-px fill-current" /> : <Pause className="size-5 fill-current" />}
-        </button>
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
             {label}
@@ -290,6 +279,15 @@ function PauseSwitch({
           </p>
           <p className="mt-0.5 text-xs text-ink/55">{status}</p>
         </div>
+        <button
+          type="button"
+          onClick={() => onToggle(!on)}
+          aria-pressed={on}
+          aria-label={on ? `Play: open ${label.toLowerCase()} again` : `Pause ${label.toLowerCase()}`}
+          className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[#3a3a38] text-white transition-all hover:bg-black active:scale-90 focus-visible:ring-3 focus-visible:ring-ink/20 focus-visible:outline-none"
+        >
+          {on ? <Play className="size-3.5 translate-x-px fill-current" /> : <Pause className="size-3.5 fill-current" />}
+        </button>
       </div>
       {on && (
         <Field label="Their message" hint="What people see instead of the form." className="mt-4">
