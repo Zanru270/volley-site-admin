@@ -11,6 +11,7 @@ export const CACHE_TAGS = {
   WAITLIST_FORM: "waitlist-form",
   CAREERS: "careers",
   FOOTER: "footer",
+  SITE: "site",
 } as const;
 
 export type CacheTag = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS];

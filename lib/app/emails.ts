@@ -528,3 +528,19 @@ export function applicationTeam(a: ApplicationMail, link: string) {
     text: textOf([heading, ...lines, `Their application: ${link}`]),
   };
 }
+
+/* ---- Settings > Email check ---------------------------------------------- */
+
+export function testEmail() {
+  const heading = "Your emails are working";
+  const lines = [
+    "This is a test from the Volley admin's Settings page.",
+    "If it's here, Mailgun is set up: tour, waitlist and newsletter emails will arrive like this one, from the same address.",
+    "If it landed in spam, mark it as not spam, and ask whoever looks after the domain to check its email records (SPF, DKIM and DMARC).",
+  ];
+  return {
+    subject: "Test email from the Volley admin",
+    html: layout({ heading: esc(heading), paragraphs: lines.map(esc) }),
+    text: textOf([heading, ...lines]),
+  };
+}

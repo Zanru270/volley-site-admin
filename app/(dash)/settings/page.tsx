@@ -5,24 +5,30 @@ import { PageHeader } from "@/components/ui";
 import { readEmailSettings } from "@/lib/email-settings";
 import { mailConfigured } from "@/lib/app/mailgun";
 import SettingsEditor from "./SettingsEditor";
+import { getSetting } from "@/lib/settings";
+import { SITE_SETTINGS_KEY, withSiteDefaults } from "@/lib/site-settings";
 
 export const metadata: Metadata = { title: "Settings" };
 
 const SETTINGS_DESCRIPTION =
-  "Who the website's and the admin's emails come from, and where replies go.";
+  "Emails and who they come from, the website's contact details, how it shows on Google and in shared links, and pausing tours or applications.";
 
-/* The admin's settings: for now, email. What the env has is shown as the
+/* The admin's settings (SettingsEditor.tsx says what's on it). What the env has is shown as the
    fallback, so a blank field says what's used instead. */
 export default async function SettingsPage() {
-  await requireAdmin();
-  const { fromName, fromEmail, replyTo } = await readEmailSettings();
-  const initial = { fromName, fromEmail, replyTo };
+  const { supabase, user } = await requireAdmin();
+  const [{ fromName, fromEmail, replyTo }, site] = await Promise.all([
+    readEmailSettings(),
+    getSetting(supabase, SITE_SETTINGS_KEY),
+  ]);
+  const initial = { email: { fromName, fromEmail, replyTo }, site: withSiteDefaults(site) };
   const domain = process.env.MAILGUN_DOMAIN ?? "";
   return (
     <>
       <PageHeader icon={Settings} title="Settings" description={SETTINGS_DESCRIPTION} />
       <SettingsEditor
         initial={initial}
+        me={user.email ?? ""}
         mailReady={mailConfigured() && domain.includes(".")}
         domain={domain.includes(".") ? domain : ""}
         fallback={{

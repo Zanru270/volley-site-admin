@@ -1,53 +1,97 @@
 "use client";
 
-import { TriangleAlert } from "lucide-react";
-import { Card, Field, inputClass } from "@/components/ui";
+import { CircleCheck, Send, TriangleAlert } from "lucide-react";
+import { Badge, button, Card, Field, inputClass, textareaClass, Toggle } from "@/components/ui";
 import SaveBar from "@/components/SaveBar";
-import { useSettingsForm } from "@/components/forms";
+import ImageUploader from "@/components/ImageUploader";
+import { useAction, useSettingsForm } from "@/components/forms";
 import { useLeaveGuard } from "@/lib/navigation-guard";
 import { useDraftBackup, useSaveWhenOnline } from "@/lib/offline";
 import type { EmailSender } from "@/lib/email-settings";
-import { saveEmailSettings } from "./actions";
+import { DEFAULT_SITE_SETTINGS, DESCRIPTION_MAX, type SiteSettings } from "@/lib/site-settings";
+import { saveSettings, sendTestEmail, type SettingsValue } from "./actions";
 
-/* Email settings: who emails come from and where replies go (every email
-   the admin and the website send). Who on the team hears about what is on
-   each page (components/NotifySettingsButton.tsx). A blank field uses the server's own setting, shown as its
-   placeholder. The save bar comes up once anything changes. */
+// The shape the website's link previews use: 1200 × 630.
+const SHARE_ASPECT = 1200 / 630;
+
+/* The admin's settings, one page with one save bar:
+   - Email check: whether Mailgun is set up, and a test email to yourself.
+   - Sending: who emails come from and where replies go (every email the
+     admin and the website send). Who on the team hears about what is set
+     on each page (components/NotifySettingsButton.tsx).
+   - Contact details: the WhatsApp contact and Instagram handle the
+     website shows.
+   - Google and link previews: the website's description and share photo.
+   - Pause: turn off tour bookings or applications, with a message.
+   A blank email field uses the server's own setting, shown as its
+   placeholder; a blank website field uses the default, also shown. */
 export default function SettingsEditor({
   initial,
   mailReady,
   domain,
   fallback,
+  me,
 }: {
-  initial: EmailSender;
+  initial: SettingsValue;
   mailReady: boolean;
   domain: string;
   fallback: { from: string; replyTo: string };
+  // The signed-in admin's address, where the test email goes.
+  me: string;
 }) {
-  const { value: v, setValue: setV, saved, dirty, pending, save, reset } = useSettingsForm(initial, saveEmailSettings);
+  const { value: v, setValue: setV, saved, dirty, pending, save, reset } = useSettingsForm(initial, saveSettings);
   useLeaveGuard(dirty);
   // Unsaved changes kept on this device; Save waits out a lost connection.
-  useDraftBackup("settings-email", v, saved, setV);
+  useDraftBackup("settings", v, saved, setV);
   const saveOnline = useSaveWhenOnline(save);
-  const set = (patch: Partial<EmailSender>) => setV({ ...v, ...patch });
-  const offDomain = domain && v.fromEmail.includes("@") && !v.fromEmail.toLowerCase().endsWith(`@${domain.toLowerCase()}`);
+  const test = useAction();
+  const setEmail = (patch: Partial<EmailSender>) => setV({ ...v, email: { ...v.email, ...patch } });
+  const setSite = (patch: Partial<SiteSettings>) => setV({ ...v, site: { ...v.site, ...patch } });
+  const e = v.email;
+  const s = v.site;
+  const offDomain = domain && e.fromEmail.includes("@") && !e.fromEmail.toLowerCase().endsWith(`@${domain.toLowerCase()}`);
+  const d = DEFAULT_SITE_SETTINGS;
 
   return (
     <div className="space-y-8 pb-24">
-      {!mailReady && (
-        <p className="flex items-start gap-3 rounded-2xl border border-yellow bg-yellow/25 px-5 py-4 text-sm leading-relaxed text-ink/80">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-          <span>
-            No emails can go out yet: the Mailgun API key and sending domain still need adding to the server&rsquo;s
-            settings. These settings are kept until then.
-          </span>
-        </p>
-      )}
+      <Card
+        title="Email check"
+        description="Whether emails can go out, and a test to see how they arrive."
+        actions={
+          <button
+            type="button"
+            disabled={!mailReady || test.pending}
+            onClick={() => test.run(sendTestEmail, "Test email")}
+            className={`${button.secondary} disabled:cursor-not-allowed disabled:opacity-50`}
+          >
+            <Send className="size-4" />
+            {test.pending ? "Sending…" : "Send me a test email"}
+          </button>
+        }
+      >
+        {mailReady ? (
+          <p className="flex items-start gap-3 text-sm leading-relaxed text-ink/80">
+            <CircleCheck className="mt-0.5 size-4 shrink-0 text-green" />
+            <span>
+              Mailgun is set up, sending from <strong className="font-medium">{domain}</strong>. The test goes to{" "}
+              {me || "you"}, from the saved settings below{dirty ? " (save your changes first to test them)" : ""}.
+            </span>
+          </p>
+        ) : (
+          <p className="flex items-start gap-3 rounded-xl border border-yellow bg-yellow/25 px-4 py-3 text-sm leading-relaxed text-ink/80">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+            <span>
+              No emails can go out yet: the Mailgun API key and sending domain still need adding to the server&rsquo;s
+              settings. Everything here is kept until then.
+            </span>
+          </p>
+        )}
+      </Card>
 
-      <Card title="Sending" description="Every email: the waitlist and interview emails, the newsletter, and its welcome email.">
+      <Card title="Sending" description="Every email: tours, the waitlist and interviews, the newsletter, and its welcome email.">
         <div className="grid gap-5 md:grid-cols-2">
           <Field label="From name" hint="What people see as the sender, e.g. Volley.">
-            <input className={inputClass} value={v.fromName} onChange={(e) => set({ fromName: e.target.value })} placeholder="Volley" />
+            <input className={inputClass} value={e.fromName} onChange={(ev) => setEmail({ fromName: ev.target.value })} placeholder="Volley" />
           </Field>
           <Field
             label="From address"
@@ -56,8 +100,8 @@ export default function SettingsEditor({
             <input
               type="email"
               className={inputClass}
-              value={v.fromEmail}
-              onChange={(e) => set({ fromEmail: e.target.value })}
+              value={e.fromEmail}
+              onChange={(ev) => setEmail({ fromEmail: ev.target.value })}
               placeholder={fallback.from || (domain ? `noreply@${domain}` : "noreply@…")}
             />
           </Field>
@@ -69,8 +113,8 @@ export default function SettingsEditor({
             <input
               type="email"
               className={inputClass}
-              value={v.replyTo}
-              onChange={(e) => set({ replyTo: e.target.value })}
+              value={e.replyTo}
+              onChange={(ev) => setEmail({ replyTo: ev.target.value })}
               placeholder={fallback.replyTo || "elaine@bowandarc.co.za"}
             />
           </Field>
@@ -80,14 +124,165 @@ export default function SettingsEditor({
             That From address isn&rsquo;t on {domain}. Use one that is, and put this one as the Reply-to instead.
           </p>
         )}
+        <p className="mt-5 text-sm leading-relaxed text-ink/50">
+          Who on the team is emailed, and whether visitors get a confirmation, is set on each page: Tour bookings and
+          Waitlist &gt; Applications, under Email settings.
+        </p>
       </Card>
 
-      <p className="text-sm leading-relaxed text-ink/60">
-        Who on the team is emailed, and whether visitors get a confirmation, is set on each page: Tour bookings and
-        Waitlist &gt; Applications, under Email settings.
-      </p>
+      <Card title="Contact details" description="Shown on the website: Book a Tour, the viewing schedule, the WhatsApp button and each building's page.">
+        <div className="grid gap-5 md:grid-cols-2">
+          <Field label="WhatsApp number" hint="Where the WhatsApp button and Book a Tour's questions go.">
+            <input
+              type="tel"
+              className={inputClass}
+              value={s.whatsappNumber}
+              onChange={(ev) => setSite({ whatsappNumber: ev.target.value })}
+              placeholder={d.whatsappNumber}
+            />
+          </Field>
+          <Field label="Whose number it is" hint={`As in "WhatsApp ${s.whatsappName || d.whatsappName} on …".`}>
+            <input
+              className={inputClass}
+              value={s.whatsappName}
+              onChange={(ev) => setSite({ whatsappName: ev.target.value })}
+              placeholder={d.whatsappName}
+            />
+          </Field>
+          <Field label="Instagram handle" hint="Under each building's area, linked to the account." className="md:col-span-2">
+            <div className="flex items-center">
+              <span className="rounded-l-lg border border-r-0 border-ink/15 bg-bone/50 px-3 py-2.5 text-sm text-ink/55">@</span>
+              <input
+                className={`${inputClass} rounded-l-none`}
+                value={s.instagram}
+                onChange={(ev) => setSite({ instagram: ev.target.value.replace(/^@/, "") })}
+                placeholder={d.instagram}
+              />
+            </div>
+          </Field>
+        </div>
+      </Card>
+
+      <Card title="Google and link previews" description="What Google shows under the website's name, and the card when a link is shared on WhatsApp or social media.">
+        <div className="space-y-6">
+          <Field
+            label="Description"
+            hint={
+              <>
+                Pages without their own (the home page, for one) use this. Keep it under {DESCRIPTION_MAX} characters, or
+                Google cuts it off.{" "}
+                <span className={s.description.length > DESCRIPTION_MAX ? "font-medium text-brick" : ""}>
+                  {s.description.length}/{DESCRIPTION_MAX}
+                </span>
+              </>
+            }
+          >
+            <textarea
+              rows={3}
+              className={textareaClass}
+              value={s.description}
+              onChange={(ev) => setSite({ description: ev.target.value })}
+              placeholder={d.description}
+            />
+          </Field>
+          <div>
+            <p className="mb-1.5 text-sm font-medium text-ink">Link preview photo</p>
+            <p className="mb-3 text-xs text-ink/50">
+              Shown when someone shares a link to the website. Cropped to 1200 × 630, the shape WhatsApp, Facebook and
+              LinkedIn use. Without one, a shared link shows only its words.
+            </p>
+            <ImageUploader
+              value={s.shareImage || null}
+              onChange={(url) => setSite({ shareImage: url ?? "" })}
+              aspect={SHARE_ASPECT}
+              recommendedWidth={1200}
+              slotLabel="link previews"
+              label="Add a preview photo"
+              folder="share"
+            />
+          </div>
+          <Preview description={s.description || d.description} image={s.shareImage} />
+        </div>
+      </Card>
+
+      <Card
+        title="Pause"
+        description="Stop taking tour bookings or applications for a while. Their buttons stay, and open your message instead of the form."
+        actions={
+          (s.toursPaused || s.applicationsPaused) && <Badge tone="orange">{s.toursPaused && s.applicationsPaused ? "Both paused" : "Paused"}</Badge>
+        }
+      >
+        <div className="space-y-6">
+          <PauseSwitch
+            label="Pause tour bookings"
+            on={s.toursPaused}
+            onToggle={(toursPaused) => setSite({ toursPaused })}
+            message={s.toursMessage}
+            onMessage={(toursMessage) => setSite({ toursMessage })}
+            placeholder={d.toursMessage}
+          />
+          <PauseSwitch
+            label="Pause applications"
+            on={s.applicationsPaused}
+            onToggle={(applicationsPaused) => setSite({ applicationsPaused })}
+            message={s.applicationsMessage}
+            onMessage={(applicationsMessage) => setSite({ applicationsMessage })}
+            placeholder={d.applicationsMessage}
+          />
+        </div>
+      </Card>
 
       <SaveBar dirty={dirty} pending={pending} waiting={saveOnline.waiting} onSave={saveOnline.save} onDiscard={reset} />
+    </div>
+  );
+}
+
+function PauseSwitch({
+  label,
+  on,
+  onToggle,
+  message,
+  onMessage,
+  placeholder,
+}: {
+  label: string;
+  on: boolean;
+  onToggle: (on: boolean) => void;
+  message: string;
+  onMessage: (message: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <div className="space-y-3">
+      <Toggle checked={on} onChange={onToggle} label={label} description={on ? "Paused: no one can book or apply." : "Open as usual."} />
+      {on && (
+        <Field label="Their message" hint="What people see instead of the form.">
+          <textarea rows={2} className={textareaClass} value={message} onChange={(ev) => onMessage(ev.target.value)} placeholder={placeholder} />
+        </Field>
+      )}
+    </div>
+  );
+}
+
+/* Roughly how a shared link looks in WhatsApp: the photo, the site's
+   name and the description. */
+function Preview({ description, image }: { description: string; image: string }) {
+  return (
+    <div>
+      <p className="mb-2 text-xs font-medium tracking-wide text-ink/45 uppercase">Preview</p>
+      <div className="max-w-sm overflow-hidden rounded-xl border border-ink/10 bg-[#f0f2f5]">
+        {image ? (
+          // eslint-disable-next-line @next/next/no-img-element -- an uploaded photo, at any URL
+          <img src={image} alt="" className="aspect-[1200/630] w-full object-cover" />
+        ) : (
+          <div className="flex aspect-[1200/630] items-center justify-center text-xs text-ink/40">No preview photo</div>
+        )}
+        <div className="px-3 py-2.5">
+          <p className="text-sm font-medium text-ink">Volley®</p>
+          <p className="line-clamp-2 text-xs text-ink/60">{description}</p>
+          <p className="mt-1 text-[11px] text-ink/40">volleystudent.com</p>
+        </div>
+      </div>
     </div>
   );
 }
