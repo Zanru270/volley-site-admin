@@ -39,7 +39,9 @@ export function useSettingsForm<T>(initial: T, action: (value: T) => Promise<Res
 
   const reset = () => setValue(saved);
 
-  return { value, setValue, saved, dirty, pending, save, reset };
+  // setSaved: for a part of the page saved on its own (Settings' pause
+  // buttons), so it isn't counted as an unsaved change.
+  return { value, setValue, saved, setSaved, dirty, pending, save, reset };
 }
 
 /* Runs a server action from a list page (save from a drawer, delete,

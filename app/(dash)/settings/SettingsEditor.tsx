@@ -1,6 +1,9 @@
 "use client";
 
-import { CircleCheck, Pause, Play, Send, TriangleAlert } from "lucide-react";
+import { useState } from "react";
+import { CircleCheck, Loader2, Pause, Play, Send, TriangleAlert } from "lucide-react";
+import { useToast } from "@/components/ToastProvider";
+import { useConfirm } from "@/components/ConfirmProvider";
 import { Badge, button, Card, Field, inputClass, textareaClass } from "@/components/ui";
 import SaveBar from "@/components/SaveBar";
 import ImageUploader from "@/components/ImageUploader";
@@ -9,7 +12,7 @@ import { useLeaveGuard } from "@/lib/navigation-guard";
 import { useDraftBackup, useSaveWhenOnline } from "@/lib/offline";
 import type { EmailSender } from "@/lib/email-settings";
 import { DEFAULT_SITE_SETTINGS, DESCRIPTION_MAX, type SiteSettings } from "@/lib/site-settings";
-import { saveSettings, sendTestEmail, type SettingsValue } from "./actions";
+import { saveSettings, sendTestEmail, setPaused, type SettingsValue } from "./actions";
 
 // The shape the website's link previews use: 1200 × 630.
 const SHARE_ASPECT = 1200 / 630;
@@ -39,7 +42,7 @@ export default function SettingsEditor({
   // The signed-in admin's address, where the test email goes.
   me: string;
 }) {
-  const { value: v, setValue: setV, saved, dirty, pending, save, reset } = useSettingsForm(initial, saveSettings);
+  const { value: v, setValue: setV, saved, setSaved, dirty, pending, save, reset } = useSettingsForm(initial, saveSettings);
   useLeaveGuard(dirty);
   // Unsaved changes kept on this device; Save waits out a lost connection.
   useDraftBackup("settings", v, saved, setV);
@@ -51,6 +54,51 @@ export default function SettingsEditor({
   const s = v.site;
   const offDomain = domain && e.fromEmail.includes("@") && !e.fromEmail.toLowerCase().endsWith(`@${domain.toLowerCase()}`);
   const d = DEFAULT_SITE_SETTINGS;
+  const toast = useToast();
+  const confirm = useConfirm();
+  // Which pause button is saving, for its spinner.
+  const [pausing, setPausing] = useState<"tours" | "applications" | null>(null);
+
+  /* A pause button: asks first, then saves that switch on its own, straight
+     away (no save bar). The rest of the page's unsaved changes stay as
+     they are. */
+  const togglePause = async (which: "tours" | "applications") => {
+    if (pausing) return;
+    const flag = which === "tours" ? "toursPaused" : "applicationsPaused";
+    const msgKey = which === "tours" ? "toursMessage" : "applicationsMessage";
+    const paused = !saved.site[flag];
+    const what = which === "tours" ? "tour bookings" : "applications";
+    const yes = await confirm(
+      paused
+        ? {
+            title: `Pause ${what}?`,
+            message: `No one can ${which === "tours" ? "book a tour" : "apply"} on the website until you press play again. They'll see your message instead of the form.`,
+            confirmText: "Pause",
+            variant: "warning",
+          }
+        : {
+            title: `Open ${what} again?`,
+            message: `People can ${which === "tours" ? "book tours" : "apply"} on the website again straight away.`,
+            confirmText: "Open again",
+            variant: "confirm",
+          },
+    );
+    if (!yes) return;
+    setPausing(which);
+    try {
+      const result = await setPaused(which, paused, v.site[msgKey]);
+      toast.result(result);
+      if (result.ok) {
+        const message = paused && v.site[msgKey].trim() ? v.site[msgKey].trim() : saved.site[msgKey];
+        setSaved({ ...saved, site: { ...saved.site, [flag]: paused, ...(paused ? { [msgKey]: message } : {}) } });
+        setV({ ...v, site: { ...v.site, [flag]: paused, ...(paused ? { [msgKey]: message } : {}) } });
+      }
+    } catch (err) {
+      toast.error("Not saved", (err as Error).message);
+    } finally {
+      setPausing(null);
+    }
+  };
 
   return (
     <div className="space-y-8 pb-24">
@@ -208,7 +256,7 @@ export default function SettingsEditor({
 
       <Card
         title="Pause"
-        description="Stop taking tour bookings or applications for a while. Their buttons stay, and open your message instead of the form."
+        description="Stop taking tour bookings or applications for a while. Their buttons stay, and open your message instead of the form. The pause and play buttons work straight away."
         actions={
           (s.toursPaused || s.applicationsPaused) && <Badge tone="orange">{s.toursPaused && s.applicationsPaused ? "Both paused" : "Paused"}</Badge>
         }
@@ -217,8 +265,8 @@ export default function SettingsEditor({
           <PauseSwitch
             label="Tour bookings"
             on={s.toursPaused}
-            wasOn={saved.site.toursPaused}
-            onToggle={(toursPaused) => setSite({ toursPaused })}
+            saving={pausing === "tours"}
+            onToggle={() => togglePause("tours")}
             message={s.toursMessage}
             onMessage={(toursMessage) => setSite({ toursMessage })}
             placeholder={d.toursMessage}
@@ -226,8 +274,8 @@ export default function SettingsEditor({
           <PauseSwitch
             label="Applications"
             on={s.applicationsPaused}
-            wasOn={saved.site.applicationsPaused}
-            onToggle={(applicationsPaused) => setSite({ applicationsPaused })}
+            saving={pausing === "applications"}
+            onToggle={() => togglePause("applications")}
             message={s.applicationsMessage}
             onMessage={(applicationsMessage) => setSite({ applicationsMessage })}
             placeholder={d.applicationsMessage}
@@ -240,13 +288,13 @@ export default function SettingsEditor({
   );
 }
 
-/* One form's pause and play: whether it's open, and a round button that
-   pauses it (or plays it again). Like the rest of the page it takes effect
-   on Save, so until then the line says what Save will do. */
+/* One form's pause and play: whether it's open, and a small button that
+   pauses it (or plays it again) straight away, with its spinner while it
+   saves. The message saves with the rest of the page. */
 function PauseSwitch({
   label,
   on,
-  wasOn,
+  saving,
   onToggle,
   message,
   onMessage,
@@ -254,21 +302,12 @@ function PauseSwitch({
 }: {
   label: string;
   on: boolean;
-  // As saved: to say what Save will do.
-  wasOn: boolean;
-  onToggle: (on: boolean) => void;
+  saving: boolean;
+  onToggle: () => void;
   message: string;
   onMessage: (message: string) => void;
   placeholder: string;
 }) {
-  const status =
-    on === wasOn
-      ? on
-        ? "Paused: their button opens your message instead of the form."
-        : "Open: taking them as usual."
-      : on
-        ? "Pauses when you save."
-        : "Opens again when you save.";
   return (
     <div className={`rounded-xl border p-4 transition-colors md:p-5 ${on ? "border-[#f3ad55] bg-[#f3ad55]/10" : "border-ink/10 bg-white"}`}>
       <div className="flex items-center gap-4">
@@ -277,20 +316,30 @@ function PauseSwitch({
             {label}
             <Badge tone={on ? "orange" : "lemon"}>{on ? "Paused" : "Open"}</Badge>
           </p>
-          <p className="mt-0.5 text-xs text-ink/55">{status}</p>
+          <p className="mt-0.5 text-xs text-ink/55">
+            {on ? "Paused: their button opens your message instead of the form." : "Open: taking them as usual."}
+          </p>
         </div>
         <button
           type="button"
-          onClick={() => onToggle(!on)}
+          onClick={onToggle}
+          disabled={saving}
           aria-pressed={on}
+          aria-busy={saving}
           aria-label={on ? `Play: open ${label.toLowerCase()} again` : `Pause ${label.toLowerCase()}`}
-          className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[#3a3a38] text-white transition-all hover:bg-black active:scale-90 focus-visible:ring-3 focus-visible:ring-ink/20 focus-visible:outline-none"
+          className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[#3a3a38] text-white transition-all hover:bg-black active:scale-90 focus-visible:ring-3 focus-visible:ring-ink/20 focus-visible:outline-none disabled:cursor-wait disabled:hover:bg-[#3a3a38]"
         >
-          {on ? <Play className="size-3.5 translate-x-px fill-current" /> : <Pause className="size-3.5 fill-current" />}
+          {saving ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : on ? (
+            <Play className="size-3.5 translate-x-px fill-current" />
+          ) : (
+            <Pause className="size-3.5 fill-current" />
+          )}
         </button>
       </div>
       {on && (
-        <Field label="Their message" hint="What people see instead of the form." className="mt-4">
+        <Field label="Their message" hint="What people see instead of the form. Changes here save with the save bar." className="mt-4">
           <textarea rows={2} className={textareaClass} value={message} onChange={(ev) => onMessage(ev.target.value)} placeholder={placeholder} />
         </Field>
       )}

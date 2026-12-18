@@ -1,12 +1,12 @@
 "use server";
 
 import { requireAdmin } from "@/lib/auth";
-import { putSetting } from "@/lib/settings";
+import { getSetting, putSetting } from "@/lib/settings";
 import { revalidateSite } from "@/lib/revalidate";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { failed, type Result } from "@/lib/result";
 import { SENDER_KEY, type EmailSender } from "@/lib/email-settings";
-import { SITE_SETTINGS_KEY, type SiteSettings } from "@/lib/site-settings";
+import { SITE_SETTINGS_KEY, withSiteDefaults, type SiteSettings } from "@/lib/site-settings";
 import { mailConfigured, sendMail } from "@/lib/app/mailgun";
 import { testEmail } from "@/lib/app/emails";
 
@@ -58,6 +58,34 @@ export async function saveSettings({ email, site }: SettingsValue): Promise<Resu
     message: live
       ? "Saved. It's live on the site, and emails use these from now on."
       : "Saved. The site couldn't be told right away, so it may take up to an hour to show.",
+  };
+}
+
+/* A pause button on the Settings page: pauses or opens tour bookings or
+   applications straight away, without the save bar. Only that switch
+   (and, when pausing, the message shown) changes; the rest of the saved
+   settings stay as they are. */
+export async function setPaused(which: "tours" | "applications", paused: boolean, message: string): Promise<Result> {
+  if (which !== "tours" && which !== "applications") return { ok: false, message: "Unknown form." };
+  try {
+    const { supabase } = await requireAdmin();
+    const current = withSiteDefaults(await getSetting(supabase, SITE_SETTINGS_KEY));
+    const text = message.trim().slice(0, 400);
+    const next: SiteSettings =
+      which === "tours"
+        ? { ...current, toursPaused: paused, ...(paused && text ? { toursMessage: text } : {}) }
+        : { ...current, applicationsPaused: paused, ...(paused && text ? { applicationsMessage: text } : {}) };
+    await putSetting(supabase, SITE_SETTINGS_KEY, next);
+  } catch (err) {
+    return failed(err);
+  }
+  const live = await revalidateSite(CACHE_TAGS.SITE);
+  const what = which === "tours" ? "Tour bookings" : "Applications";
+  return {
+    ok: true,
+    message: live
+      ? `${what} ${paused ? "paused" : "open again"} on the website.`
+      : `${what} ${paused ? "paused" : "opened"}. The site couldn't be told right away, so it may take up to an hour to show.`,
   };
 }
 
