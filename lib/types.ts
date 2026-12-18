@@ -171,9 +171,6 @@ export type Included = { intro: string } & Record<IncludedList, IncludedItem[]>;
 
 export type Location = {
   slug: string;
-  /* Which Volley app building this is (its id in the app's project), picked
-     on the card. Missing until supabase/building-app-link.sql is run. */
-  app_building_id?: string | null;
   // Shown as "Volley <name>". Null keeps the website's own; missing until
   // the database has the column (supabase/building-name.sql).
   name?: string | null;

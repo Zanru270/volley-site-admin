@@ -132,17 +132,17 @@ export type PlacementOptions =
       roomType: string | null; // the unit type they asked for
     };
 
-/* The app building the website building they asked for is linked to
-   (its card's "Volley app building"), found by the name or slug they
-   picked, as the website had it. Null when it isn't linked, or the link
-   can't be read: the names are matched instead. */
-async function linkedAppBuilding(house: string, buildings: AppBuilding[]) {
+/* The app building for the website building they asked for: the website's
+   buildings are copied into the app's by slug (lib/app/buildingSync.ts),
+   so the name they picked ("Baileys", as the website had it) is found
+   among the website's, and its slug in the app's. Null if it can't be
+   read: the names are matched instead. */
+async function appBuildingFor(house: string, buildings: AppBuilding[]) {
   try {
     const { supabase } = await requireAdmin();
-    const { data } = await supabase.from("locations").select("slug, name, app_building_id");
-    const site = matchBuilding(house, (data ?? []).map((l) => ({ ...l, name: l.name ?? l.slug })));
-    const id = site?.app_building_id as string | null | undefined;
-    return id && buildings.some((b) => b.id === id) ? id : null;
+    const { data } = await supabase.from("locations").select("slug, name");
+    const site = matchBuilding(house, (data ?? []).map((l) => ({ slug: l.slug as string, name: (l.name as string | null) ?? l.slug })));
+    return (site && buildings.find((b) => b.slug === site.slug)?.id) ?? null;
   } catch {
     return null;
   }
@@ -160,7 +160,7 @@ export async function getPlacementOptions(id: string): Promise<PlacementOptions>
       ok: true,
       buildings,
       units,
-      buildingId: (await linkedAppBuilding(entry.house, buildings)) ?? matchBuilding(entry.house, buildings)?.id ?? null,
+      buildingId: (await appBuildingFor(entry.house, buildings)) ?? matchBuilding(entry.house, buildings)?.id ?? null,
       roomType: roomTypeFromLabel(entry.unit),
     };
   } catch (err) {

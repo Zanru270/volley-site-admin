@@ -15,7 +15,6 @@ import {
 import type { Location } from "@/lib/types";
 import { Upload } from "./PhotosEditor";
 import VisibilitySelect from "./VisibilitySelect";
-import AppBuildingSelect from "./AppBuildingSelect";
 
 /* What a building's card in the Locations carousel says, and the parts of
    the building it's saved to. Edited from the home page (one card at a
@@ -126,11 +125,8 @@ export default function CardFields({
         </Field>
       </div>
       {visibility && (
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div>
-            <VisibilitySelect slug={slug} value={visibility.value} status={value.status} onChange={visibility.onChange} variant="field" />
-          </div>
-          <AppBuildingSelect slug={slug} />
+        <div className="max-w-sm">
+          <VisibilitySelect slug={slug} value={visibility.value} status={value.status} onChange={visibility.onChange} variant="field" />
         </div>
       )}
       <Field label="Card description" hint="A line or two under the address.">

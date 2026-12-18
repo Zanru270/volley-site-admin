@@ -11,8 +11,7 @@ import { sweepUnusedUploads } from "@/lib/media-sweep";
 import { photoUrls } from "@/lib/photos";
 import type { BuildingBanner, BuildingPhotos, Included, Location, Photo } from "@/lib/types";
 import { INCLUDED_LISTS } from "@/lib/included";
-import { appSupabase } from "@/lib/appSupabase";
-import { matchBuilding } from "@/lib/app/unitLabels";
+import { syncAppBuildings } from "@/lib/app/buildingSync";
 
 const orNull = <T,>(v: T | "" | null | undefined) =>
   v === "" || v === undefined ? null : v;
@@ -213,7 +212,10 @@ export async function saveLocation(input: Location): Promise<Result> {
     await deleteUploads(photoUrls(before?.photos).filter((url) => !kept.has(url)));
   }
   after(sweepUnusedUploads);
-  return saved(await revalidateSite(CACHE_TAGS.LOCATIONS));
+  // Its name, as the Volley app's list of buildings has it.
+  const appWarning = await syncAppBuildings(supabase);
+  const result = saved(await revalidateSite(CACHE_TAGS.LOCATIONS));
+  return { ...result, message: result.message + appWarning };
 }
 
 /* Saves the order the buildings show in on the website (the Locations
@@ -283,7 +285,10 @@ export async function saveBuildingCard(
   if (!data?.length) return { ok: false, message: "Couldn't save: not allowed (0 rows saved)." };
   // The card photo this replaced, unless the building still uses it elsewhere.
   if (old.card && old.card !== photo && !photoUrls(photos).includes(old.card)) await deleteUploads([old.card]);
-  return saved(await revalidateSite(CACHE_TAGS.LOCATIONS));
+  // A new name on the card reaches the Volley app's list of buildings.
+  const appWarning = card.name !== undefined ? await syncAppBuildings(supabase) : "";
+  const result = saved(await revalidateSite(CACHE_TAGS.LOCATIONS));
+  return { ...result, message: result.message + appWarning };
 }
 
 /* Whether a building is on the website (VISIBILITIES in lib/site.ts):
@@ -345,53 +350,8 @@ export async function createBuilding(input: { name: string; city: string }): Pro
         "Couldn't add it: the database needs a one-off update first. Run supabase/building-new.sql and supabase/building-visibility.sql once, in Supabase's SQL editor.",
     };
   if (error) return failed(error);
-  return { ...saved(await revalidateSite(CACHE_TAGS.LOCATIONS)), slug };
-}
-
-/* ---- Volley app building ---------------------------------------------------
-
-   Which of the Volley app's buildings a website building is
-   (AppBuildingSelect, on its card). Saved straight away, as its
-   visibility is. */
-
-export type AppBuildingLink =
-  | { ok: false; message: string }
-  | {
-      ok: true;
-      options: { id: string; name: string }[];
-      current: string | null;
-      // Not linked yet: the app building whose name looks like it.
-      guess: string | null;
-    };
-
-export async function getAppBuildingLink(slug: string): Promise<AppBuildingLink> {
-  const { supabase } = await requireAdmin();
-  const app = appSupabase();
-  if (!app) return { ok: false, message: "The Volley app isn't connected." };
-  const [{ data: apps, error }, { data: row, error: rowError }] = await Promise.all([
-    app.from("buildings").select("id, slug, name").order("name"),
-    supabase.from("locations").select("slug, name, app_building_id").eq("slug", slug).maybeSingle(),
-  ]);
-  if (error) return failed(error) as { ok: false; message: string };
-  if (rowError?.code === "42703")
-    return { ok: false, message: "Run supabase/building-app-link.sql once, in Supabase's SQL editor, to link buildings." };
-  if (rowError) return failed(rowError) as { ok: false; message: string };
-  const current = (row?.app_building_id as string | null) ?? null;
-  const guess = current ? null : (matchBuilding(row?.name || slug, apps ?? []) ?? matchBuilding(slug, apps ?? []))?.id ?? null;
-  return { ok: true, options: (apps ?? []).map(({ id, name }) => ({ id, name })), current, guess };
-}
-
-export async function saveAppBuilding(slug: string, appBuildingId: string | null): Promise<Result> {
-  const { supabase } = await requireAdmin();
-  if (appBuildingId && !/^[0-9a-f-]{36}$/i.test(appBuildingId)) return { ok: false, message: "That isn't one of the choices." };
-  const { data, error } = await supabase
-    .from("locations")
-    .update({ app_building_id: appBuildingId })
-    .eq("slug", slug)
-    .select("slug");
-  if (error?.code === "PGRST204")
-    return { ok: false, message: "Couldn't save: run supabase/building-app-link.sql once, in Supabase's SQL editor." };
-  if (error) return failed(error);
-  if (!data?.length) return { ok: false, message: "Couldn't save: not allowed (0 rows saved)." };
-  return { ok: true, message: appBuildingId ? "Linked to the Volley app." : "No longer linked." };
+  // The Volley app gets it too, so units can be added to it there.
+  const appWarning = await syncAppBuildings(supabase);
+  const result = saved(await revalidateSite(CACHE_TAGS.LOCATIONS));
+  return { ...result, message: result.message + appWarning, slug };
 }
