@@ -9,6 +9,7 @@ import { CACHE_TAGS } from "@/lib/cache-tags";
 import { failed, saved, type Result } from "@/lib/result";
 import type { HighlightCard, HomeBand, HomePage } from "@/lib/types";
 import { HOME_PHOTOS, isStickerPosition } from "@/lib/site";
+import { clampLogoSize } from "@/lib/logoSize";
 
 const text = (v: unknown) => String(v ?? "").trim();
 const list = (v: unknown) => (Array.isArray(v) ? v : []).map(text).filter(Boolean);
@@ -50,7 +51,11 @@ export async function saveHome(input: HomePage): Promise<Result> {
     welcome: {
       marquee: text(input.welcome?.marquee),
       logos: (input.welcome?.logos ?? [])
-        .map((l) => ({ src: text(l?.src), alt: text(l?.alt) }))
+        .map((l) => ({
+          src: text(l?.src),
+          alt: text(l?.alt),
+          ...(typeof l?.size === "number" && Number.isFinite(l.size) ? { size: clampLogoSize(l.size) } : {}),
+        }))
         .filter((l) => l.src),
       eyebrow: text(input.welcome?.eyebrow),
       title: text(input.welcome?.title),

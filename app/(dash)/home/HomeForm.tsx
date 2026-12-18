@@ -155,10 +155,10 @@ export default function HomeForm({
               <LogosList
                 logos={f.welcome.logos}
                 onChange={(logos) => set("welcome", { logos })}
-                onAdd={(src) =>
+                onAdd={(logo) =>
                   setHome((old) => ({
                     ...old,
-                    welcome: { ...old.welcome, logos: [...old.welcome.logos, { src, alt: "" }] },
+                    welcome: { ...old.welcome, logos: [...old.welcome.logos, logo] },
                   }))
                 }
               />

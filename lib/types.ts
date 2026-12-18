@@ -244,8 +244,9 @@ export type HomePage = {
   hero: { eyebrow: string; title: string; video: string };
   welcome: {
     marquee: string;
-    // The scrolling row of logos, in order.
-    logos: { src: string; alt: string }[];
+    // The scrolling row of logos, in order. `size` is the logo's height as a
+    // share of the row's box (lib/logoSize.ts); without one, the default.
+    logos: { src: string; alt: string; size?: number }[];
     eyebrow: string;
     title: string;
     body: string;

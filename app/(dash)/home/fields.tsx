@@ -2,7 +2,10 @@
 
 /* eslint-disable @next/next/no-img-element -- the website's own logos */
 import { useState, type ReactNode } from "react";
-import { Field, inputClass, labelClass, tab, tabs, textareaClass, Toggle } from "@/components/ui";
+import { button, Field, inputClass, labelClass, press, tab, tabs, textareaClass, Toggle } from "@/components/ui";
+import { Maximize2, Scan } from "lucide-react";
+import LogoSizeModal from "@/components/LogoSizeModal";
+import { DEFAULT_LOGO_SIZE, fitLogoSize, measureImage } from "@/lib/logoSize";
 import { RowControls, StringList } from "@/components/forms";
 import CollapsibleList from "@/components/CollapsibleList";
 import Sortable from "@/components/Sortable";
@@ -62,7 +65,11 @@ type Logo = HomePage["welcome"]["logos"][number];
 
 /* The scrolling row of logos: a name each, reorder, remove, and an upload
    that adds one to the end. `onAdd` is separate from `onChange` because an
-   upload finishes later, when `logos` here may be out of date. */
+   upload finishes later, when `logos` here may be out of date.
+
+   Each logo has its own size (lib/logoSize.ts), so they match in the row
+   however they were uploaded: a click on one opens LogoSizeModal to fit it
+   to the box, and a new upload starts out fitted. */
 export function LogosList({
   logos,
   onChange,
@@ -70,21 +77,41 @@ export function LogosList({
 }: {
   logos: Logo[];
   onChange: (logos: Logo[]) => void;
-  onAdd: (src: string) => void;
+  onAdd: (logo: Logo) => void;
 }) {
+  // Which logo's size is being set, by position.
+  const [sizing, setSizing] = useState<number | null>(null);
+  const [fitting, setFitting] = useState(false);
+
+  const fitAll = async () => {
+    setFitting(true);
+    const shapes = await Promise.all(logos.map((logo) => measureImage(siteAsset(logo.src))));
+    setFitting(false);
+    onChange(logos.map((logo, i) => (shapes[i] ? { ...logo, size: fitLogoSize(shapes[i].width, shapes[i].height) } : logo)));
+  };
+
   return (
     <div className="space-y-3">
       <span className={labelClass}>Logos</span>
       <p className="text-xs text-ink/50">
         The row that scrolls across the screen, in this order. Upload an SVG, or a PNG with a
-        transparent background; the site shows them small and in grey.
+        transparent background; the site shows them in grey. Click a logo to set its size.
       </p>
       <Sortable items={logos} onChange={onChange} className="space-y-3" itemClassName="flex items-center gap-3 rounded-lg">
         {(logo, sort) => (
           <>
-            <span className="flex h-11 w-28 shrink-0 items-center justify-center rounded-lg border border-ink/10 bg-bone/60 px-3">
+            <button
+              type="button"
+              onClick={() => setSizing(sort.index)}
+              aria-label={`Logo ${sort.index + 1}: set its size`}
+              title="Set its size"
+              className={`group relative flex h-11 w-28 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-ink/10 bg-bone/60 px-3 hover:border-ink/40 ${press}`}
+            >
               <img src={siteAsset(logo.src)} alt="" className="max-h-6 max-w-full object-contain grayscale" />
-            </span>
+              <span className="absolute -top-1.5 -right-1.5 hidden size-5 items-center justify-center rounded-full bg-ink text-bone group-hover:flex group-focus-visible:flex">
+                <Maximize2 className="size-3" />
+              </span>
+            </button>
             <input
               value={logo.alt}
               placeholder="Whose logo it is, e.g. VISI (optional)"
@@ -98,14 +125,36 @@ export function LogosList({
           </>
         )}
       </Sortable>
-      {/* An empty uploader: each logo uploaded joins the end of the row. */}
+      {logos.length > 1 && (
+        <button type="button" onClick={fitAll} disabled={fitting} className={button.ghost}>
+          <Scan className="size-4" />
+          {fitting ? "Fitting…" : "Fit every logo to the box"}
+        </button>
+      )}
+      {/* An empty uploader: each logo uploaded joins the end of the row,
+          already fitted to the box. */}
       <ImageUploader
         value={null}
-        onChange={(src) => src && onAdd(src)}
+        onChange={async (src) => {
+          if (!src) return;
+          const shape = await measureImage(siteAsset(src));
+          onAdd({ src, alt: "", size: shape ? fitLogoSize(shape.width, shape.height) : DEFAULT_LOGO_SIZE });
+        }}
         preset="logo"
         label="Add a logo"
         folder="logos"
       />
+      {sizing !== null && logos[sizing] && (
+        <LogoSizeModal
+          logos={logos}
+          index={sizing}
+          onCancel={() => setSizing(null)}
+          onDone={(size) => {
+            onChange(logos.map((old, j) => (j === sizing ? { ...old, size } : old)));
+            setSizing(null);
+          }}
+        />
+      )}
     </div>
   );
 }

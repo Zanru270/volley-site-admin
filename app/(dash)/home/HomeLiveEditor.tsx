@@ -379,10 +379,10 @@ export default function HomeLiveEditor({
             <LogosList
               logos={home.welcome.logos}
               onChange={(logos) => set("welcome", { logos })}
-              onAdd={(src) =>
+              onAdd={(logo) =>
                 setValue((old) => ({
                   ...old,
-                  welcome: { ...old.welcome, logos: [...old.welcome.logos, { src, alt: "" }] },
+                  welcome: { ...old.welcome, logos: [...old.welcome.logos, logo] },
                 }))
               }
             />
