@@ -356,9 +356,9 @@ function Preview({ description, image }: { description: string; image: string })
       <div className="max-w-sm overflow-hidden rounded-xl border border-ink/10 bg-[#f0f2f5]">
         {image ? (
           // eslint-disable-next-line @next/next/no-img-element -- an uploaded photo, at any URL
-          <img src={image} alt="" className="aspect-[1200/630] w-full object-cover" />
+          <img src={image} alt="" className="aspect-1200/630 w-full object-cover" />
         ) : (
-          <div className="flex aspect-[1200/630] items-center justify-center text-xs text-ink/40">No preview photo</div>
+          <div className="flex aspect-1200/630 items-center justify-center text-xs text-ink/40">No preview photo</div>
         )}
         <div className="px-3 py-2.5">
           <p className="text-sm font-medium text-ink">Volley®</p>
