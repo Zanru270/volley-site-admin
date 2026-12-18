@@ -188,8 +188,9 @@ export default function SettingsEditor({
           <div>
             <p className="mb-1.5 text-sm font-medium text-ink">Link preview photo</p>
             <p className="mb-3 text-xs text-ink/50">
-              Shown when someone shares a link to the website. Cropped to 1200 × 630, the shape WhatsApp, Facebook and
-              LinkedIn use. Without one, a shared link shows only its words.
+              Shown when someone shares the home page, or any page without a photo of its own. A building&rsquo;s page
+              shows its own photo (its card&rsquo;s, or its first slideshow photo), and an article its own. Cropped to
+              1200 × 630, the shape WhatsApp, Facebook and LinkedIn use.
             </p>
             <ImageUploader
               value={s.shareImage || null}
