@@ -81,7 +81,14 @@ const bookedOn = (iso: string) =>
 const fullName = (b: Booking) => `${b.name} ${b.surname}`.trim();
 const building = (b: Booking) => b.house_name.replace(/^Volley /, "") || b.house;
 
-export default function BookingsList({ bookings: saved }: { bookings: Booking[] }) {
+export default function BookingsList({
+  bookings: saved,
+  buildings = [],
+}: {
+  bookings: Booking[];
+  // Every building in the admin, in the website's order: [slug, name].
+  buildings?: [string, string][];
+}) {
   const [bookings, showStatus] = useOptimistic(saved, (all, { id, status }: { id: string; status: string }) =>
     all.map((b) => (b.id === id ? { ...b, status } : b)),
   );
@@ -98,7 +105,14 @@ export default function BookingsList({ bookings: saved }: { bookings: Booking[] 
   const [today] = useState(todayISO);
   const weekOn = addDays(today, 7);
 
-  const houses = [...new Map(bookings.map((b) => [b.house, building(b)])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  // Every building, booked or not, then any a booking names that's since
+  // gone (its name as the booking has it).
+  const houses = [
+    ...buildings,
+    ...[...new Map(bookings.map((b) => [b.house, building(b)])).entries()]
+      .filter(([slug]) => !buildings.some(([s]) => s === slug))
+      .sort((a, b) => a[1].localeCompare(b[1])),
+  ];
   const inHouse = bookings.filter((b) => house === "all" || b.house === house);
   const live = (b: Booking) => b.status !== "cancelled";
   const inTab = (t: Tab) =>

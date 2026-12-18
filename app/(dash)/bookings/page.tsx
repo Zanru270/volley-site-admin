@@ -8,6 +8,8 @@ import BookingsList from "./BookingsList";
 import NotifySettingsButton from "@/components/NotifySettingsButton";
 import { readNotifySettings } from "@/lib/email-settings";
 import { mailConfigured } from "@/lib/app/mailgun";
+import { getBuildings } from "@/lib/buildings";
+import { buildingName } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Tour bookings" };
 
@@ -16,7 +18,7 @@ export const metadata: Metadata = { title: "Tour bookings" };
    All of them come at once, so the tabs and filters switch without a
    reload. */
 export default async function BookingsPage() {
-  await requireAdmin();
+  const { supabase } = await requireAdmin();
   const app = appSupabase();
   const header = (
     <PageHeader
@@ -48,6 +50,11 @@ export default async function BookingsPage() {
       </>
     );
 
+  // The filter lists every building, not only those booked so far.
+  const { buildings } = await getBuildings<{ slug: string; name?: string | null }>(supabase, "*").catch(() => ({
+    buildings: [] as { slug: string; name?: string | null }[],
+  }));
+  const names = buildings.map((b) => [b.slug, buildingName(b).replace(/^Volley /, "")] as [string, string]);
   const { data, error } = await app
     .from("tour_bookings")
     .select("*")
@@ -62,7 +69,7 @@ export default async function BookingsPage() {
           <p className="text-sm text-ink/70">{error.message}</p>
         </Card>
       ) : (
-        <BookingsList bookings={(data ?? []) as Booking[]} />
+        <BookingsList bookings={(data ?? []) as Booking[]} buildings={names} />
       )}
     </>
   );
