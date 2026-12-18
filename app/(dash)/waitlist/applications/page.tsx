@@ -11,6 +11,9 @@ import { buildingName } from "@/lib/site";
 import type { Location, WaitlistForm } from "@/lib/types";
 import { accountsOn } from "./actions";
 import ApplicationsList from "./ApplicationsList";
+import EmailsEditor from "./EmailsEditor";
+import Link from "next/link";
+import { WAITLIST_EMAIL_KEY, withDefaults } from "@/lib/waitlist-emails";
 
 export const metadata: Metadata = { title: "Applications" };
 
@@ -20,17 +23,47 @@ export const metadata: Metadata = { title: "Applications" };
    controls as the Volley app's admin: a status for those still waiting,
    Accept (into a unit, which makes their account and emails them and
    their parent) and Decline (the sorry emails). */
-export default async function ApplicationsPage({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
-  const { open } = await searchParams;
+export default async function ApplicationsPage({ searchParams }: { searchParams: Promise<{ open?: string; view?: string }> }) {
+  const { open, view } = await searchParams;
   const { supabase } = await requireAdmin();
   const app = appSupabase();
-  const header = (
-    <PageHeader
-      icon={Inbox}
-      title="Applications"
-      description='Everyone who has joined the waitlist through "Apply now" on the website. Open someone to see all of it; invite them to an interview, accept or decline them, and they and their parent are emailed.'
-    />
+  const emails = view === "emails";
+  // Two tabs: the people, and the wording of the emails they're sent.
+  const tab = (href: string, label: string, on: boolean) => (
+    <Link
+      href={href}
+      aria-current={on ? "page" : undefined}
+      className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+        on ? "bg-ink text-bone" : "text-ink/60 hover:bg-white hover:text-ink"
+      }`}
+    >
+      {label}
+    </Link>
   );
+  const header = (
+    <>
+      <PageHeader
+        icon={Inbox}
+        title="Applications"
+        description={
+          emails
+            ? "The wording of the emails Interview invite, Accept and Decline send, to the student and to their parent."
+            : 'Everyone who has joined the waitlist through "Apply now" on the website. Open someone to see all of it; invite them to an interview, accept or decline them, and they and their parent are emailed.'
+        }
+      />
+      <div className="-mt-2 mb-6 inline-flex gap-1 rounded-full border border-ink/10 bg-bone/40 p-1">
+        {tab("/waitlist/applications", "Applications", !emails)}
+        {tab("/waitlist/applications?view=emails", "Emails", emails)}
+      </div>
+    </>
+  );
+  if (emails)
+    return (
+      <>
+        {header}
+        <EmailsEditor initial={withDefaults(await getSetting(supabase, WAITLIST_EMAIL_KEY))} />
+      </>
+    );
   if (!app)
     return (
       <>

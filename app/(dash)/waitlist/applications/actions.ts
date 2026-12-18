@@ -17,16 +17,21 @@ import {
 } from "@/lib/app/units";
 import { mailConfigured, sendMail } from "@/lib/app/mailgun";
 import { emailSettings } from "@/lib/email-settings";
+import { putSetting } from "@/lib/settings";
+import {
+  DEFAULT_WAITLIST_EMAILS,
+  unknownBlanks,
+  WAITLIST_EMAIL_KEY,
+  WAITLIST_EMAIL_KINDS,
+  type EmailTemplate,
+  type WaitlistEmails,
+} from "@/lib/waitlist-emails";
 import {
   acceptedParent,
   acceptedStudent,
-  declinedParent,
-  declinedStudent,
-  interviewParent,
-  interviewStudent,
+  fromTemplate,
+  waitlistEmails,
   newPasswordLink,
-  offeredParent,
-  offeredStudent,
   teamNotice,
   type Offer,
 } from "@/lib/app/emails";
@@ -314,8 +319,10 @@ export async function declineApplicant(id: string, note = ""): Promise<Result> {
     if (!UNDECIDED.includes(entry.status))
       return { ok: false, message: "This person has already been accepted or declined." };
 
-    await sendMail({ to: entry.email, ...declinedStudent(entry.name, note) });
-    const parentWarning = await tellParent(entry.parent_email, declinedParent(entry.parent_name, entry.name));
+    const { decline } = await waitlistEmails();
+    const blanks = { name: entry.name, parent_name: entry.parent_name };
+    await sendMail({ to: entry.email, ...fromTemplate(decline.student, blanks, note) });
+    const parentWarning = await tellParent(entry.parent_email, fromTemplate(decline.parent, blanks));
 
     const { error } = await db
       .from("waitlist")
@@ -349,9 +356,11 @@ export async function inviteToInterview(id: string, building: string, note = "")
     if (!UNDECIDED.includes(entry.status))
       return { ok: false, message: "This person has already been accepted or declined." };
 
-    await sendMail({ to: entry.email, ...interviewStudent(entry.name, building, note) });
+    const { interview } = await waitlistEmails();
+    const blanks = { name: entry.name, parent_name: entry.parent_name, building };
+    await sendMail({ to: entry.email, ...fromTemplate(interview.student, blanks, note) });
     const warnings =
-      (await tellParent(entry.parent_email, interviewParent(entry.parent_name, entry.name, building))) +
+      (await tellParent(entry.parent_email, fromTemplate(interview.parent, blanks))) +
       (await tellTeam("interview", entry, `Volley ${building}`));
 
     const { error } = await db.from("waitlist").update({ status: "interview" }).eq("id", id);
@@ -386,9 +395,11 @@ export async function acceptOffer(id: string, offer: Offer, note = ""): Promise<
     if (!UNDECIDED.includes(entry.status))
       return { ok: false, message: "This person has already been accepted or declined." };
 
-    await sendMail({ to: entry.email, ...offeredStudent(entry.name, offer, note) });
+    const { accept } = await waitlistEmails();
+    const blanks = { name: entry.name, parent_name: entry.parent_name, building: offer.building, unit_type: offer.roomType };
+    await sendMail({ to: entry.email, ...fromTemplate(accept.student, blanks, note) });
     const warnings =
-      (await tellParent(entry.parent_email, offeredParent(entry.parent_name, entry.name, offer))) +
+      (await tellParent(entry.parent_email, fromTemplate(accept.parent, blanks))) +
       (await tellTeam("accepted", entry, `a ${offer.roomType} at Volley ${offer.building}`));
 
     const { error } = await db
@@ -419,15 +430,48 @@ export async function previewEmail(
   try {
     const { entry } = await loadEntry(id);
     if (!entry) return { ok: false, message: "Application not found." };
-    const note = options.note ?? "";
-    const mail =
-      kind === "interview"
-        ? interviewStudent(entry.name, options.building || entry.house, note)
-        : kind === "accept"
-          ? offeredStudent(entry.name, { building: options.building || entry.house, roomType: options.roomType || entry.unit }, note)
-          : declinedStudent(entry.name, note);
+    const templates = await waitlistEmails();
+    const mail = fromTemplate(
+      templates[kind].student,
+      {
+        name: entry.name,
+        parent_name: entry.parent_name,
+        building: options.building || entry.house,
+        unit_type: options.roomType || entry.unit,
+      },
+      options.note ?? "",
+    );
     return { ok: true, to: entry.email, subject: mail.subject, text: mail.text };
   } catch (err) {
     return failed(err) as { ok: false; message: string };
+  }
+}
+
+/* ---- Email wording ---------------------------------------------------------- */
+
+/* Saves the Emails tab's wording (lib/waitlist-emails.ts). Only what
+   differs from the default is kept, so a later change to a default still
+   reaches every email nobody has reworded. */
+export async function saveWaitlistEmails(input: WaitlistEmails): Promise<Result> {
+  const out: Record<string, Record<string, Partial<EmailTemplate>>> = {};
+  for (const { kind, label, blanks } of WAITLIST_EMAIL_KINDS)
+    for (const who of ["student", "parent"] as const) {
+      const t = input[kind][who];
+      for (const part of ["subject", "heading", "body"] as const) {
+        const value = (t[part] ?? "").trim();
+        if (!value) return { ok: false, message: `${label}, to the ${who}: the ${part} can't be empty.` };
+        if (value.length > 5000) return { ok: false, message: `${label}, to the ${who}: the ${part} is too long.` };
+        const unknown = unknownBlanks(value, blanks);
+        if (unknown.length)
+          return { ok: false, message: `${label}, to the ${who}: {${unknown[0]}} isn't a blank this email can fill.` };
+        if (value !== DEFAULT_WAITLIST_EMAILS[kind][who][part]) ((out[kind] ??= {})[who] ??= {})[part] = value;
+      }
+    }
+  try {
+    const { supabase } = await requireAdmin();
+    await putSetting(supabase, WAITLIST_EMAIL_KEY, out);
+    return { ok: true, message: "Saved. The next emails use this wording." };
+  } catch (err) {
+    return failed(err);
   }
 }

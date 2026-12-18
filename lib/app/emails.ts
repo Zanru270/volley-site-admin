@@ -1,10 +1,22 @@
 import "server-only";
+import { createServiceClient } from "@/lib/supabase/service";
+import {
+  fillBlanks,
+  paragraphsOf,
+  WAITLIST_EMAIL_KEY,
+  withDefaults,
+  withNote,
+  type EmailBlanks,
+  type EmailTemplate,
+  type WaitlistEmails,
+} from "@/lib/waitlist-emails";
 
 /* Copied from the Volley app's admin (volley-app-admin-panel/src/lib/emails.ts): keep the two in step.
 
    The waitlist emails, as HTML (in the website's colours, with inline
    styles, since email clients ignore stylesheets) plus a plain-text copy
-   for clients that don't show HTML. Edit the wording here. */
+   for clients that don't show HTML. Interview invite, Accept and Decline
+   are worded in the admin (fromTemplate, below); the rest here. */
 
 const INK = "#1a1a18";
 const BONE = "#e8e5d8";
@@ -61,6 +73,44 @@ const textOf = (lines: (string | undefined)[]) =>
   [...lines.filter((l) => l !== undefined), "", "Warm regards,", "The Volley team"].join("\n\n").replace(/\n{3,}/g, "\n\n");
 
 export type Placement = { building: string; unit: string; roomType: string };
+
+/* ---- Edited in the admin -----------------------------------------------------
+   Interview invite, Accept and Decline, to the student and their parent,
+   worded on the Applications page's Emails tab (lib/waitlist-emails.ts),
+   in this file's frame. */
+
+// "**words**" → bold; everything else escaped first.
+const bold = (escaped: string) => escaped.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+const plain = (s: string) => s.replace(/\*\*(.+?)\*\*/g, "$1");
+
+export function fromTemplate(t: EmailTemplate, blanks: EmailBlanks, note = "") {
+  const paragraphs = withNote(paragraphsOf(fillBlanks(t.body, blanks)), note);
+  const heading = fillBlanks(t.heading, blanks);
+  return {
+    subject: plain(fillBlanks(t.subject, blanks)).replace(/\s+/g, " ").trim(),
+    html: layout({
+      heading: bold(esc(heading)),
+      paragraphs: paragraphs.map((p) => bold(esc(p)).replace(/\n/g, "<br>")),
+    }),
+    text: textOf([plain(heading), ...paragraphs.map(plain)]),
+  };
+}
+
+// The saved wording, over the defaults; the defaults if it can't be read.
+export async function waitlistEmails(): Promise<WaitlistEmails> {
+  try {
+    const { data, error } = await createServiceClient()
+      .from("settings")
+      .select("value")
+      .eq("key", WAITLIST_EMAIL_KEY)
+      .maybeSingle();
+    if (error) throw error;
+    return withDefaults(data?.value);
+  } catch (err) {
+    console.error("[waitlistEmails]", (err as Error).message);
+    return withDefaults(null);
+  }
+}
 
 // The admin's own line in an email, if there is one, as a paragraph.
 const noteHtml = (note: string) => (note.trim() ? [esc(note.trim()).replace(/\n/g, "<br>")] : []);
@@ -212,99 +262,13 @@ export function declinedParent(parentName: string, studentName: string) {
 }
 
 /* ---- This admin's additions ------------------------------------------------
-   Not in the Volley app's admin (yet): an interview invitation, and an
-   acceptance for while there's no app to make an account in, which hands
-   them to Elaine instead of sending a set-password link. And a note to the
+   Not in the Volley app's admin (yet): the interview invitation and the
+   acceptance for while there's no app (worded in the admin: fromTemplate,
+   above), and a note to the
    team (Settings > Waitlist notices) whenever someone's invited or accepted, so
    the follow-up never hangs on someone remembering. */
 
 export type Offer = { building: string; roomType: string };
-
-export function interviewStudent(name: string, building: string, note = "") {
-  return {
-    subject: `You've been shortlisted for an interview at Volley ${building}`,
-    html: layout({
-      heading: `Good news, ${esc(name)}!`,
-      paragraphs: [
-        `Thank you for joining the Volley waitlist. We're happy to let you know that you've been shortlisted for an interview for <strong>Volley ${esc(building)}</strong>.`,
-        `Elaine from the Volley office will be in touch shortly to set a day and time that suits you.`,
-        ...noteHtml(note),
-        `If you have any questions before then, just reply to this email.`,
-      ],
-    }),
-    text: textOf([
-      `Good news, ${name}!`,
-      `Thank you for joining the Volley waitlist. We're happy to let you know that you've been shortlisted for an interview for Volley ${building}.`,
-      `Elaine from the Volley office will be in touch shortly to set a day and time that suits you.`,
-      ...noteText(note),
-      `If you have any questions before then, just reply to this email.`,
-    ]),
-  };
-}
-
-export function interviewParent(parentName: string, studentName: string, building: string) {
-  return {
-    subject: `${studentName} has been shortlisted for an interview at Volley ${building}`,
-    html: layout({
-      heading: `Dear ${esc(parentName)},`,
-      paragraphs: [
-        `We're happy to let you know that ${esc(studentName)} has been shortlisted for an interview for <strong>Volley ${esc(building)}</strong>.`,
-        `Elaine from the Volley office will be in touch with ${esc(studentName)} shortly to set a day and time.`,
-        `If you have any questions, just reply to this email.`,
-      ],
-    }),
-    text: textOf([
-      `Dear ${parentName},`,
-      `We're happy to let you know that ${studentName} has been shortlisted for an interview for Volley ${building}.`,
-      `Elaine from the Volley office will be in touch with ${studentName} shortly to set a day and time.`,
-      `If you have any questions, just reply to this email.`,
-    ]),
-  };
-}
-
-const offerOf = (o: Offer) => `a ${o.roomType} at Volley ${o.building}`;
-
-export function offeredStudent(name: string, offer: Offer, note = "") {
-  return {
-    subject: `Congratulations, ${name}! You have a place at Volley ${offer.building}`,
-    html: layout({
-      heading: `Congratulations, ${esc(name)}!`,
-      paragraphs: [
-        `We're thrilled to let you know that you've been accepted at Volley, for <strong>${esc(offerOf(offer))}</strong>.`,
-        `Elaine from the Volley office will be in touch shortly with the next steps: your lease, your deposit and moving in.`,
-        ...noteHtml(note),
-        `If you have any questions before then, just reply to this email.`,
-      ],
-    }),
-    text: textOf([
-      `Congratulations, ${name}!`,
-      `We're thrilled to let you know that you've been accepted at Volley, for ${offerOf(offer)}.`,
-      `Elaine from the Volley office will be in touch shortly with the next steps: your lease, your deposit and moving in.`,
-      ...noteText(note),
-      `If you have any questions before then, just reply to this email.`,
-    ]),
-  };
-}
-
-export function offeredParent(parentName: string, studentName: string, offer: Offer) {
-  return {
-    subject: `${studentName} has a place at Volley ${offer.building}`,
-    html: layout({
-      heading: `Dear ${esc(parentName)},`,
-      paragraphs: [
-        `We're delighted to let you know that ${esc(studentName)} has been accepted at Volley, for <strong>${esc(offerOf(offer))}</strong>.`,
-        `Elaine from the Volley office will be in touch with the next steps: the lease, the deposit and moving in.`,
-        `If you have any questions, just reply to this email.`,
-      ],
-    }),
-    text: textOf([
-      `Dear ${parentName},`,
-      `We're delighted to let you know that ${studentName} has been accepted at Volley, for ${offerOf(offer)}.`,
-      `Elaine from the Volley office will be in touch with the next steps: the lease, the deposit and moving in.`,
-      `If you have any questions, just reply to this email.`,
-    ]),
-  };
-}
 
 /* To the team: who's been invited or accepted, with everything needed to
    follow up, so Elaine can pick it up straight from her inbox. */
